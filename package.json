@@ -8,8 +8,8 @@
     "test": "node --test tests/*.test.js",
     "rebuild": "electron-rebuild -f -w node-pty",
     "postinstall": "electron-builder install-app-deps",
-    "dist:mac": "electron-builder --mac dmg zip",
-    "dist:mac:publish": "electron-builder --mac dmg zip --publish always",
+    "dist:mac": "electron-builder --mac dmg zip --x64 --arm64",
+    "dist:mac:publish": "electron-builder --mac dmg zip --x64 --arm64 --publish always",
     "audit:sec": "npm audit --audit-level=moderate"
   },
   "keywords": [
@@ -36,9 +36,9 @@
   },
   "devDependencies": {
     "@electron/notarize": "^2.5.0",
-    "@electron/rebuild": "^3.7.0",
+    "@electron/rebuild": "^3.7.2",
     "electron": "^33.2.0",
-    "electron-builder": "^25.1.8"
+    "electron-builder": "26.0.12"
   },
   "build": {
     "appId": "dev.aegisterm.macos",
