@@ -15,4 +15,5 @@ AegisTerm v3 gives you visual live-editing in the **Appearance** tab (`⌘,`) ba
 * **Fonts:** Pre-configured for ligature-ready developer fonts (`JetBrains Mono`, `Fira Code`, `Cascadia Code`, `SF Mono`).
 * **Glass Opacity:** Tune macOS under-window vibrancy from `65%` to `100%` in real time.
 * **Custom Accent:** Override any theme's focus ring, active tab glow, and primary buttons with any hex color.
+* **RGB Edge Trace:** Enable an optional click-through RGB line around the app, then tune its cycle from `2–12s` and glow from `20–100%`. It is off by default and respects reduced-motion accessibility settings.
 * **Dotfiles Export/Import:** Use **Security & Dotfiles → Export Dotfiles JSON** to save your entire visual and workflow setup for Git—your `apiKey` is automatically stripped on export so you never commit credentials.

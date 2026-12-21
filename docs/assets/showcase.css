@@ -17,6 +17,12 @@
   scroll-behavior: smooth;
 }
 
+@property --showcase-rgb-angle {
+  syntax: '<angle>';
+  initial-value: 0deg;
+  inherits: false;
+}
+
 * { box-sizing: border-box; }
 
 html {
@@ -315,6 +321,8 @@ h1 span,
 }
 
 .app-window {
+  --rgb-demo-duration: 6s;
+  --rgb-demo-opacity: 0.6;
   position: relative;
   overflow: hidden;
   border: 1px solid rgba(155, 178, 224, 0.17);
@@ -322,6 +330,51 @@ h1 span,
   background: #0b1018;
   box-shadow: 0 45px 110px rgba(0, 0, 0, 0.48), 0 0 0 1px rgba(255, 255, 255, 0.025);
   transform: rotateY(-3deg) rotateX(1deg);
+}
+
+.app-window::after {
+  position: absolute;
+  z-index: 10;
+  inset: 0;
+  padding: 2px;
+  border-radius: inherit;
+  background: conic-gradient(
+    from var(--showcase-rgb-angle),
+    transparent 0deg 210deg,
+    #ff4d8d 230deg,
+    #ffcf4a 255deg,
+    #4dffb8 280deg,
+    #4dc3ff 305deg,
+    #a56eff 330deg,
+    transparent 355deg 360deg
+  );
+  content: "";
+  opacity: var(--rgb-demo-opacity);
+  pointer-events: none;
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  animation: showcase-rgb-trace var(--rgb-demo-duration) linear infinite,
+    showcase-rgb-breathe var(--rgb-demo-duration) ease-in-out infinite;
+}
+
+.app-window[data-rgb-demo="subtle"] {
+  --rgb-demo-duration: 10s;
+  --rgb-demo-opacity: 0.34;
+}
+
+.app-window[data-rgb-demo="vivid"] {
+  --rgb-demo-duration: 3s;
+  --rgb-demo-opacity: 0.9;
+}
+
+@keyframes showcase-rgb-trace {
+  to { --showcase-rgb-angle: 360deg; }
+}
+
+@keyframes showcase-rgb-breathe {
+  0%, 100% { filter: drop-shadow(0 0 2px rgba(88, 166, 255, 0.28)) brightness(0.9); }
+  50% { filter: drop-shadow(0 0 8px rgba(164, 110, 255, 0.58)) brightness(1.25); }
 }
 
 .app-titlebar {

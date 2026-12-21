@@ -35,7 +35,7 @@ Modern developers live in two conflicting worlds: you want a **fast, gorgeous, k
 AegisTerm closes that gap without forcing you into a mandatory cloud account or subscription:
 1. **Defend before execution** — Catch destructive commands, hidden Unicode/paste-jacking payloads, and accidental secret leaks *before* `zsh` runs them.
 2. **Keep AI local and zero-trust** — Air-Gap Mode is enabled by default, automatically redacting secrets before any prompt or terminal context reaches Ollama or your BYOK cloud model.
-3. **Craft your exact aesthetic** — Switch between 7 curated themes (*Obsidian Glass*, *Tokyo Night*, *Catppuccin Mocha*, *Nord Frost*, *Gruvbox Ember*, *Cyber Synth*, *Alabaster Daylight*) with live glass opacity, ligature-ready typography, custom accents, and dotfiles-safe JSON export.
+3. **Craft your exact aesthetic** — Switch between 7 curated themes (*Obsidian Glass*, *Tokyo Night*, *Catppuccin Mocha*, *Nord Frost*, *Gruvbox Ember*, *Cyber Synth*, *Alabaster Daylight*) with live glass opacity, ligature-ready typography, custom accents, an optional animated RGB edge trace, and dotfiles-safe JSON export.
 
 ---
 
@@ -46,9 +46,19 @@ AegisTerm closes that gap without forcing you into a mandatory cloud account or 
 | **Security & DevSecOps** | Pre-Execution Command Guard, Paste-Jacking & Trojan-Unicode blocker, real-time secret scanner & zero-trust redactor, Air-Gap Local-Only AI lock, one-click Sandbox tabs (stripped secret env vars), SHA-256 tamper-evident audit log (`~/.aegisterm/audit.jsonl`), SecOps Quick-Audit drawer, one-click clipboard wipe. |
 | **Developer Ergonomics** | Horizontal (`⌘D`) & Vertical (`⌘⇧D`) splits, Pane Zoom (`⌘⇧Enter`), Broadcast Input (`⌘⇧I`) with safety banner, Regex/Case Scrollback Search (`⌘F`), Quick-Drop global macOS hotkey (`Option+Space`), Saved Profiles & Snippets (`⌘⇧P`), Dynamic OSC tab titles, Background attention badges, Copy-on-Select, WebGL rendering. |
 | **AI & Future-Ready** | `⌘K` AI Command Palette with automatic risk scoring, one-click sanitized error diagnostics, Ollama auto-discovery + OpenAI-compatible (NanoGPT/OpenRouter/OpenAI) & Anthropic BYOK, opt-in `127.0.0.1` MCP Agent Bridge with per-session 256-bit Bearer token & strict allowlist. |
-| **Aesthetic Studio** | 7 built-in themes with live swatch picker, macOS vibrancy & opacity slider, custom accent override, JetBrains Mono / Fira Code / Cascadia Code / SF Mono font stack, line-height & cursor controls, Git-friendly dotfiles JSON import/export (strips API keys automatically). |
+| **Aesthetic Studio** | 7 built-in themes with live swatch picker, macOS vibrancy & opacity slider, custom accent override, configurable animated RGB edge trace, JetBrains Mono / Fira Code / Cascadia Code / SF Mono font stack, line-height & cursor controls, Git-friendly dotfiles JSON import/export (strips API keys automatically). |
 
 ---
+
+### Optional RGB Edge Trace
+
+Add a subtle moving accent—or turn it all the way up—without putting work on the terminal renderer. The effect is a click-through CSS overlay, is off by default, and respects macOS reduced-motion preferences.
+
+<p align="center">
+  <img src="docs/assets/aegisterm-rgb-edge.gif" alt="AegisTerm RGB edge trace cycling through subtle, balanced, and vivid speed and glow settings" width="680" />
+</p>
+
+In **Preferences → Appearance**, configure the trace speed from **2–12 seconds** and glow intensity from **20–100%**. The animation above cycles through subtle, balanced, and vivid combinations using the same controls available in the app.
 
 ## Quick Start (macOS)
 

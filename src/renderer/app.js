@@ -82,6 +82,14 @@ function getThemeObj(id) {
   return THEMES[id] || THEMES['obsidian-glass'];
 }
 
+function applyRgbAesthetics(cfg) {
+  const rgbSpeed = Math.min(12, Math.max(2, Number(cfg.rgbPulseSpeed) || 6));
+  const rgbIntensity = Math.min(100, Math.max(20, Number(cfg.rgbPulseIntensity) || 60));
+  document.documentElement.style.setProperty('--rgb-duration', `${rgbSpeed}s`);
+  document.documentElement.style.setProperty('--rgb-intensity', String(rgbIntensity / 100));
+  document.body.classList.toggle('rgb-edge', Boolean(cfg.rgbPulseEnabled));
+}
+
 function applyAesthetics(cfg) {
   const theme = getThemeObj(cfg.theme);
   const root = document.documentElement;
@@ -94,6 +102,7 @@ function applyAesthetics(cfg) {
   root.style.setProperty('--muted', theme.ui.muted);
   root.style.setProperty('--accent', cfg.customAccent || theme.ui.accent);
   root.style.setProperty('--pane-pad', `${cfg.panePadding ?? 10}px`);
+  applyRgbAesthetics(cfg);
 
   // Live update all open xterm instances
   for (const p of panesMap.values()) {
@@ -708,7 +717,13 @@ function wireUI() {
     grid.querySelectorAll('.theme-card').forEach(card => {
       card.onclick = () => {
         renderThemeGrid(card.dataset.theme);
-        applyAesthetics({ ...config, theme: card.dataset.theme });
+        applyAesthetics({
+          ...config,
+          theme: card.dataset.theme,
+          rgbPulseEnabled: document.getElementById('cfg-rgb-pulse').checked,
+          rgbPulseSpeed: Number(document.getElementById('cfg-rgb-speed').value),
+          rgbPulseIntensity: Number(document.getElementById('cfg-rgb-intensity').value)
+        });
       };
     });
   };
@@ -724,9 +739,26 @@ function wireUI() {
         theme: draftTheme,
         fontSize: Number(document.getElementById('cfg-font-size').value),
         opacity: Number(document.getElementById('cfg-opacity').value) / 100,
-        lineHeight: Number(document.getElementById('cfg-line-height').value)
+        lineHeight: Number(document.getElementById('cfg-line-height').value),
+        rgbPulseEnabled: document.getElementById('cfg-rgb-pulse').checked,
+        rgbPulseSpeed: Number(document.getElementById('cfg-rgb-speed').value),
+        rgbPulseIntensity: Number(document.getElementById('cfg-rgb-intensity').value)
       });
     });
+  });
+  const previewRgbAesthetics = () => {
+    const speed = Number(document.getElementById('cfg-rgb-speed').value);
+    const intensity = Number(document.getElementById('cfg-rgb-intensity').value);
+    document.getElementById('lbl-rgb-speed').textContent = speed;
+    document.getElementById('lbl-rgb-intensity').textContent = intensity;
+    applyRgbAesthetics({
+      rgbPulseEnabled: document.getElementById('cfg-rgb-pulse').checked,
+      rgbPulseSpeed: speed,
+      rgbPulseIntensity: intensity
+    });
+  };
+  ['cfg-rgb-pulse', 'cfg-rgb-speed', 'cfg-rgb-intensity'].forEach(id => {
+    document.getElementById(id).addEventListener(id === 'cfg-rgb-pulse' ? 'change' : 'input', previewRgbAesthetics);
   });
 
   const openSettings = async () => {
@@ -746,6 +778,11 @@ function wireUI() {
     document.getElementById('cfg-custom-accent').value = config.customAccent || '';
     document.getElementById('cfg-cursor-blink').checked = Boolean(config.cursorBlink);
     document.getElementById('cfg-copy-select').checked = Boolean(config.copyOnSelect);
+    document.getElementById('cfg-rgb-pulse').checked = Boolean(config.rgbPulseEnabled);
+    document.getElementById('cfg-rgb-speed').value = config.rgbPulseSpeed ?? 6;
+    document.getElementById('lbl-rgb-speed').textContent = config.rgbPulseSpeed ?? 6;
+    document.getElementById('cfg-rgb-intensity').value = config.rgbPulseIntensity ?? 60;
+    document.getElementById('lbl-rgb-intensity').textContent = config.rgbPulseIntensity ?? 60;
 
     document.getElementById('cfg-provider').value = config.aiProvider;
     document.getElementById('cfg-ollama-url').value = config.ollamaUrl;
@@ -789,6 +826,9 @@ function wireUI() {
       customAccent: document.getElementById('cfg-custom-accent').value.trim(),
       cursorBlink: document.getElementById('cfg-cursor-blink').checked,
       copyOnSelect: document.getElementById('cfg-copy-select').checked,
+      rgbPulseEnabled: document.getElementById('cfg-rgb-pulse').checked,
+      rgbPulseSpeed: Number(document.getElementById('cfg-rgb-speed').value),
+      rgbPulseIntensity: Number(document.getElementById('cfg-rgb-intensity').value),
       aiProvider: provider,
       ollamaUrl: document.getElementById('cfg-ollama-url').value.trim(),
       ollamaModel: document.getElementById('cfg-ollama-model').value.trim(),

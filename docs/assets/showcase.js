@@ -27,6 +27,24 @@ document.querySelectorAll('.reveal').forEach((element, index) => {
   revealObserver.observe(element);
 });
 
+const rgbWindow = document.querySelector('.app-window');
+const rgbLabel = document.querySelector('.rgb-demo-label');
+const rgbDemos = [
+  { style: 'subtle', label: 'Subtle · 34%' },
+  { style: 'balanced', label: 'Balanced · 60%' },
+  { style: 'vivid', label: 'Vivid · 90%' }
+];
+
+if (rgbWindow && rgbLabel && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+  let rgbDemoIndex = 1;
+  window.setInterval(() => {
+    rgbDemoIndex = (rgbDemoIndex + 1) % rgbDemos.length;
+    const demo = rgbDemos[rgbDemoIndex];
+    rgbWindow.dataset.rgbDemo = demo.style;
+    rgbLabel.textContent = `RGB Edge · ${demo.label}`;
+  }, 3200);
+}
+
 document.querySelectorAll('[data-copy]').forEach(button => {
   button.addEventListener('click', async () => {
     const original = button.textContent;
