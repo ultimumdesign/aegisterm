@@ -12,7 +12,7 @@ AegisTerm is engineered with defense-in-depth across four layers:
 Before keystrokes execute in `zsh`:
 * **Command inspection** catches destructive operations (`rm -rf /`, `curl | sh`, `dd of=/dev/`, `chmod 777`, privileged Docker flags, `git push --force` to `main`, `--dangerously-skip-permissions`, and inline secrets).
 * **Paste-jacking protection** inspects multi-character payloads for embedded newlines and invisible bidirectional/zero-width Unicode characters (`U+200B`–`U+200F`, `U+202A`–`U+202E`, `U+2066`–`U+2069`) used in Trojan Source attacks.
-* Multi-line continuations are evaluated as one complete shell command. History, completion, cursor edits, and broadcast input are treated as unverified until reviewed instead of trusting a partial input buffer.
+* Multi-line continuations are evaluated as one complete shell command. History, completion, cursor edits, and broadcast input are treated as unverified in normal shell mode instead of trusting a partial input buffer. Alternate-screen terminal apps are passed through without false shell-line warnings.
 
 ### 3. Zero-Trust AI Pipeline & Secret Hygiene
 * Every prompt and terminal context buffer passes through `redactSecrets()` *before* any HTTP request is constructed.

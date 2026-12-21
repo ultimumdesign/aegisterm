@@ -1,6 +1,7 @@
 'use strict';
 
 const APP_VERSION = require('../../package.json').version;
+const crypto = require('crypto');
 
 const COMMAND_RULES = [
   {
@@ -245,10 +246,45 @@ function buildSanitizedEnv(baseEnv, sandboxMode = false) {
   return env;
 }
 
+function fingerprintCommand(command) {
+  return crypto.createHash('sha256').update(String(command || '').trim()).digest('hex');
+}
+
+function recordWarningApproval(config, command) {
+  if (!config.learnWarningApprovals) return { enabled: false, learned: false, count: 0 };
+
+  const evaluation = evaluateCommand(command, { customPatterns: config.customGuardRules || [] });
+  if (evaluation.risk === 'SAFE' || evaluation.risk === 'CRITICAL') {
+    return { enabled: true, learned: false, count: 0 };
+  }
+
+  const fingerprint = fingerprintCommand(command);
+  const warningApprovalCounts = Object.fromEntries(
+    Object.entries(config.warningApprovalCounts || {}).slice(-499)
+  );
+  const count = (Number(warningApprovalCounts[fingerprint]) || 0) + 1;
+  warningApprovalCounts[fingerprint] = count;
+
+  const trustedWarningHashes = new Set(config.trustedWarningHashes || []);
+  const learned = count >= Number(config.learnWarningThreshold || 3);
+  if (learned) trustedWarningHashes.add(fingerprint);
+
+  return {
+    enabled: true,
+    learned,
+    count,
+    fingerprint,
+    warningApprovalCounts,
+    trustedWarningHashes: Array.from(trustedWarningHashes).slice(-500)
+  };
+}
+
 module.exports = {
   evaluateCommand,
   detectSecrets,
   detectNewSecrets,
+  fingerprintCommand,
+  recordWarningApproval,
   redactSecrets,
   buildSanitizedEnv
 };

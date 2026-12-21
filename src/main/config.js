@@ -20,6 +20,8 @@ const BOOLEAN_FIELDS = new Set([
   'secretScanner',
   'cursorBlink',
   'rgbPulseEnabled',
+  'learnWarningApprovals',
+  'warnOnUnverifiedInput',
   'copyOnSelect'
 ]);
 const NUMBER_FIELDS = {
@@ -28,6 +30,7 @@ const NUMBER_FIELDS = {
   lineHeight: [1, 1.6],
   rgbPulseSpeed: [2, 12],
   rgbPulseIntensity: [20, 100],
+  learnWarningThreshold: [2, 10],
   panePadding: [0, 60]
 };
 const ENUM_FIELDS = {
@@ -82,6 +85,28 @@ function validateProfiles(value) {
   });
 }
 
+function validateWarningHashes(value) {
+  if (!Array.isArray(value) || value.length > 500) throw new TypeError('trustedWarningHashes must be an array of at most 500 hashes');
+  return value.map((hash, index) => {
+    if (typeof hash !== 'string' || !/^[a-f0-9]{64}$/.test(hash)) {
+      throw new TypeError(`trustedWarningHashes[${index}] must be a SHA-256 hash`);
+    }
+    return hash;
+  });
+}
+
+function validateWarningCounts(value) {
+  if (!value || typeof value !== 'object' || Array.isArray(value) || Object.keys(value).length > 500) {
+    throw new TypeError('warningApprovalCounts must be an object with at most 500 entries');
+  }
+  return Object.fromEntries(Object.entries(value).map(([hash, count]) => {
+    if (!/^[a-f0-9]{64}$/.test(hash) || !Number.isInteger(count) || count < 1 || count > 1000) {
+      throw new TypeError('warningApprovalCounts entries must map SHA-256 hashes to counts from 1 to 1000');
+    }
+    return [hash, count];
+  }));
+}
+
 function validateConfigPatch(input) {
   if (!input || typeof input !== 'object' || Array.isArray(input)) {
     throw new TypeError('Config must be a JSON object');
@@ -109,6 +134,10 @@ function validateConfigPatch(input) {
       output[field] = validateSnippets(value);
     } else if (field === 'profiles') {
       output[field] = validateProfiles(value);
+    } else if (field === 'trustedWarningHashes') {
+      output[field] = validateWarningHashes(value);
+    } else if (field === 'warningApprovalCounts') {
+      output[field] = validateWarningCounts(value);
     }
   }
 

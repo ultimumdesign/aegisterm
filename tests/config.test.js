@@ -28,6 +28,22 @@ test('validates known config fields while ignoring unknown future fields', () =>
   });
 });
 
+test('validates learned command memory without accepting raw commands', () => {
+  const hash = 'a'.repeat(64);
+  assert.deepEqual(validateConfigPatch({
+    learnWarningApprovals: true,
+    learnWarningThreshold: 4,
+    trustedWarningHashes: [hash],
+    warningApprovalCounts: { [hash]: 3 }
+  }), {
+    learnWarningApprovals: true,
+    learnWarningThreshold: 4,
+    trustedWarningHashes: [hash],
+    warningApprovalCounts: { [hash]: 3 }
+  });
+  assert.throws(() => validateConfigPatch({ trustedWarningHashes: ['sudo whoami'] }), /SHA-256/);
+});
+
 test('writes config atomically with owner-only permissions', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aegis-config-'));
   const configPath = path.join(dir, 'config.json');

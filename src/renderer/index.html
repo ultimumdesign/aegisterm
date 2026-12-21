@@ -123,9 +123,10 @@
       <div class="modal-body">
         <pre id="guard-command" class="code-block"></pre>
         <div id="guard-findings"></div>
+        <p id="guard-learning-note" class="guard-learning-note"></p>
         <div class="modal-actions">
           <button id="btn-guard-cancel" class="btn-secondary">Cancel (Esc)</button>
-          <button id="btn-guard-proceed" class="btn-danger">Execute Anyway</button>
+          <button id="btn-guard-proceed" class="btn-danger">Execute Anyway (Enter)</button>
         </div>
       </div>
     </div>
@@ -279,6 +280,22 @@
               <input id="cfg-scanner" type="checkbox" />
               <span>Real-Time Output Secret Scanner</span>
             </label>
+            <label class="checkbox-row">
+              <input id="cfg-learn-warnings" type="checkbox" />
+              <span>Learn exact non-critical commands after repeated approvals</span>
+            </label>
+            <label class="checkbox-row">
+              <input id="cfg-warn-unverified" type="checkbox" />
+              <span>Warn on shell history, completion, and cursor-edited commands</span>
+            </label>
+            <label>
+              <span>Approvals Before a Command Is Trusted (<span id="lbl-warning-threshold">3</span>)</span>
+              <input id="cfg-warning-threshold" type="range" min="2" max="10" step="1" />
+            </label>
+            <div class="learned-permissions">
+              <span><strong id="lbl-learned-count">0</strong> exact commands currently trusted. Commands are stored only as SHA-256 hashes.</span>
+              <button id="btn-clear-learned" class="btn-secondary" type="button">Clear Learned Permissions</button>
+            </div>
             <label>
               <span>Custom Command Guard Regexes (one per line)</span>
               <textarea id="cfg-custom-guard" rows="3" placeholder="e.g. terraform\s+destroy"></textarea>

@@ -7,7 +7,14 @@ const fs = require('fs');
 const os = require('os');
 const pty = require('node-pty');
 
-const { evaluateCommand, detectNewSecrets, redactSecrets, buildSanitizedEnv } = require('./security');
+const {
+  evaluateCommand,
+  detectNewSecrets,
+  fingerprintCommand,
+  recordWarningApproval,
+  redactSecrets,
+  buildSanitizedEnv
+} = require('./security');
 const { CONFIG_DIR, logEvent, verifyChain, getRecentEvents } = require('./audit');
 const { listOllamaModels, queryAI } = require('./ai');
 const { MCPBridge, DEFAULT_ALLOWLIST } = require('./mcp-bridge');
@@ -41,6 +48,11 @@ const DEFAULT_CONFIG = {
   rgbPulseEnabled: false,
   rgbPulseSpeed: 6,
   rgbPulseIntensity: 60,
+  learnWarningApprovals: true,
+  learnWarningThreshold: 3,
+  warnOnUnverifiedInput: true,
+  warningApprovalCounts: {},
+  trustedWarningHashes: [],
   panePadding: 10,
   copyOnSelect: false,
   quickDropHotkey: 'Option+Space',
@@ -271,7 +283,33 @@ ipcMain.handle('sec:evaluate', (_evt, { command, isPaste = false }) => {
   if (result.risk !== 'SAFE') {
     logEvent('COMMAND_GUARD_ALERT', { command, risk: result.risk, isPaste, rules: result.findings.map(f => f.id) });
   }
-  return result;
+  const fingerprint = fingerprintCommand(command);
+  return {
+    ...result,
+    fingerprint,
+    trusted: Boolean(
+      cfg.learnWarningApprovals &&
+      result.risk !== 'CRITICAL' &&
+      (cfg.trustedWarningHashes || []).includes(fingerprint)
+    )
+  };
+});
+
+ipcMain.handle('sec:recordApproval', (_evt, { command }) => {
+  const approval = recordWarningApproval(loadConfig(), command);
+  if (!approval.enabled || !approval.warningApprovalCounts) return approval;
+  return {
+    ...approval,
+    config: saveConfig({
+      warningApprovalCounts: approval.warningApprovalCounts,
+      trustedWarningHashes: approval.trustedWarningHashes
+    })
+  };
+});
+
+ipcMain.handle('sec:clearLearned', () => {
+  const config = saveConfig({ warningApprovalCounts: {}, trustedWarningHashes: [] });
+  return { ok: true, config };
 });
 
 ipcMain.handle('sec:redact', (_evt, { text }) => redactSecrets(text));

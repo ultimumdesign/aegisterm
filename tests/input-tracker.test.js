@@ -6,6 +6,7 @@ const {
   consumeInput,
   createInputTracker,
   markUnreliable,
+  needsUnverifiedWarning,
   resetInputTracker
 } = require('../src/renderer/input-tracker');
 
@@ -55,6 +56,12 @@ test('ordinary brackets do not poison the next guarded command', () => {
   const next = consumeInput(tracker, '\r');
   assert.equal(next.kind, 'enter');
   assert.equal(next.command, 'rm -rf /');
+});
+
+test('interactive alternate-screen apps do not trigger shell-line warnings', () => {
+  assert.equal(needsUnverifiedWarning({ reliable: false, alternateScreen: true }), false);
+  assert.equal(needsUnverifiedWarning({ reliable: false, alternateScreen: false }), true);
+  assert.equal(needsUnverifiedWarning({ reliable: false, alternateScreen: false, enabled: false }), false);
 });
 
 test('broadcast recipients stay unverified until their shell line resets', () => {

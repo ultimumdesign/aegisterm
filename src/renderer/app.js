@@ -81,6 +81,10 @@ function applyRgbAesthetics(cfg) {
   document.body.classList.toggle('rgb-edge', Boolean(cfg.rgbPulseEnabled));
 }
 
+function shouldGuard(result) {
+  return result.risk !== 'SAFE' && !result.trusted;
+}
+
 function applyAesthetics(cfg) {
   const theme = getThemeObj(cfg.theme);
   const root = document.documentElement;
@@ -205,7 +209,7 @@ async function runCommandInPane(paneId, command) {
     try {
       const result = await window.aegis.security.evaluate(command, /[\r\n]/.test(command));
       if (!panesMap.has(paneId)) return false;
-      if (result.risk !== 'SAFE') {
+      if (shouldGuard(result)) {
         showGuardModal(paneId, command, result, 'execute', false);
         return false;
       }
@@ -308,7 +312,7 @@ async function createPane(tab, { sandbox = false, startupCmd = '' } = {}) {
       try {
         const res = await window.aegis.security.evaluate(data, true);
         if (!panesMap.has(paneId)) return;
-        if (res.risk !== 'SAFE') {
+        if (shouldGuard(res)) {
           showGuardModal(paneId, data, res, 'paste', broadcastMode);
           return;
         }
@@ -326,7 +330,13 @@ async function createPane(tab, { sandbox = false, startupCmd = '' } = {}) {
     if (inputEvent.kind === 'enter') {
       const cmd = inputEvent.command;
       const tabHasOtherPanes = (tabs.find(t => t.id === activeTabId)?.panes.length || 0) > 1;
-      if (config.commandGuard && (!inputEvent.reliable || (broadcastMode && tabHasOtherPanes))) {
+      const alternateScreen = paneState.term.buffer.active.type === 'alternate';
+      const needsUnknownWarning = InputTracker.needsUnverifiedWarning({
+        reliable: inputEvent.reliable,
+        alternateScreen,
+        enabled: config.warnOnUnverifiedInput !== false
+      });
+      if (config.commandGuard && (needsUnknownWarning || (broadcastMode && tabHasOtherPanes))) {
         const finding = {
           id: 'UNVERIFIED_TERMINAL_LINE',
           severity: 'HIGH',
@@ -347,7 +357,7 @@ async function createPane(tab, { sandbox = false, startupCmd = '' } = {}) {
         try {
           const res = await window.aegis.security.evaluate(cmd, false);
           if (!panesMap.has(paneId)) return;
-          if (res.risk !== 'SAFE') {
+          if (shouldGuard(res)) {
             showGuardModal(paneId, cmd, res, 'enter', broadcastMode);
             return;
           }
@@ -404,6 +414,8 @@ function closePane(paneId) {
   if (!p) return;
   if (pendingGuardedAction?.paneId === paneId) {
     pendingGuardedAction = null;
+    document.getElementById('btn-guard-proceed').disabled = false;
+    document.getElementById('btn-guard-cancel').disabled = false;
     document.getElementById('modal-guard').classList.add('hidden');
   }
   if (zoomedPaneId === paneId) zoomedPaneId = null;
@@ -471,7 +483,13 @@ function renderActiveTab() {
 }
 
 function showGuardModal(paneId, command, evalResult, kind = 'enter', broadcast = false) {
-  pendingGuardedAction = { paneId, command, kind, broadcast };
+  pendingGuardedAction = {
+    paneId,
+    command,
+    kind,
+    broadcast,
+    learnable: Boolean(evalResult.fingerprint && evalResult.risk !== 'CRITICAL')
+  };
   const pane = panesMap.get(paneId);
   if (pane) pane.guardPending = true;
   document.getElementById('guard-command').textContent = command;
@@ -481,6 +499,11 @@ function showGuardModal(paneId, command, evalResult, kind = 'enter', broadcast =
       <div>${escapeHtml(f.detail)}</div>
     </div>
   `).join('');
+  const learningNote = document.getElementById('guard-learning-note');
+  const threshold = Number(config.learnWarningThreshold || 3);
+  learningNote.textContent = config.learnWarningApprovals && pendingGuardedAction.learnable
+    ? `Learning is on. Explicit approvals are hashed and this exact non-critical command can become trusted after ${threshold} approvals.`
+    : 'This approval is not remembered. You can enable exact-command learning in Security settings.';
   document.getElementById('modal-guard').classList.remove('hidden');
 }
 
@@ -644,27 +667,52 @@ function wireUI() {
     pendingGuardedAction = null;
     document.getElementById('modal-guard').classList.add('hidden');
   };
-  document.getElementById('btn-guard-proceed').onclick = () => {
+  document.getElementById('btn-guard-proceed').onclick = async () => {
     if (pendingGuardedAction) {
-      const payload = pendingGuardedAction.kind === 'paste'
-        ? pendingGuardedAction.command
-        : pendingGuardedAction.kind === 'execute'
-          ? `${pendingGuardedAction.command}\r`
-          : '\r';
-      if (pendingGuardedAction.broadcast) {
-        sendToTargets(pendingGuardedAction.paneId, payload);
-      } else {
-        window.aegis.pty.write(pendingGuardedAction.paneId, payload);
+      const pending = pendingGuardedAction;
+      if (pending.confirming) return;
+      pending.confirming = true;
+      document.getElementById('btn-guard-proceed').disabled = true;
+      document.getElementById('btn-guard-cancel').disabled = true;
+      if (config.learnWarningApprovals && pending.learnable) {
+        try {
+          const approval = await window.aegis.security.recordApproval(pending.command);
+          if (approval.count) {
+            showToast(approval.learned
+              ? 'Command learned and trusted for future runs'
+              : `Approval recorded (${approval.count})`);
+          }
+          if (approval.config) config = approval.config;
+        } catch (error) {
+          showToast(`Approval was not remembered: ${error.message}`);
+        }
       }
-      const pane = panesMap.get(pendingGuardedAction.paneId);
+      if (pendingGuardedAction !== pending) {
+        document.getElementById('btn-guard-proceed').disabled = false;
+        document.getElementById('btn-guard-cancel').disabled = false;
+        return;
+      }
+      const payload = pending.kind === 'paste'
+        ? pending.command
+        : pending.kind === 'execute'
+          ? `${pending.command}\r`
+          : '\r';
+      if (pending.broadcast) {
+        sendToTargets(pending.paneId, payload);
+      } else {
+        window.aegis.pty.write(pending.paneId, payload);
+      }
+      const pane = panesMap.get(pending.paneId);
       if (pane) {
-        if (pendingGuardedAction.kind === 'paste' || pendingGuardedAction.kind === 'execute') {
+        if (pending.kind === 'paste' || pending.kind === 'execute') {
           InputTracker.resetInputTracker(pane.input);
         }
         else InputTracker.consumeInput(pane.input, '\r');
         pane.guardPending = false;
       }
       pendingGuardedAction = null;
+      document.getElementById('btn-guard-proceed').disabled = false;
+      document.getElementById('btn-guard-cancel').disabled = false;
     }
     document.getElementById('modal-guard').classList.add('hidden');
   };
@@ -864,6 +912,9 @@ function wireUI() {
   ['cfg-rgb-pulse', 'cfg-rgb-speed', 'cfg-rgb-intensity'].forEach(id => {
     document.getElementById(id).addEventListener(id === 'cfg-rgb-pulse' ? 'change' : 'input', previewRgbAesthetics);
   });
+  document.getElementById('cfg-warning-threshold').addEventListener('input', (event) => {
+    document.getElementById('lbl-warning-threshold').textContent = event.target.value;
+  });
 
   const openSettings = async () => {
     config = await window.aegis.config.get();
@@ -899,6 +950,11 @@ function wireUI() {
     document.getElementById('cfg-airgap').checked = Boolean(config.airGapMode);
     document.getElementById('cfg-guard').checked = Boolean(config.commandGuard);
     document.getElementById('cfg-scanner').checked = Boolean(config.secretScanner);
+    document.getElementById('cfg-learn-warnings').checked = Boolean(config.learnWarningApprovals);
+    document.getElementById('cfg-warn-unverified').checked = config.warnOnUnverifiedInput !== false;
+    document.getElementById('cfg-warning-threshold').value = config.learnWarningThreshold ?? 3;
+    document.getElementById('lbl-warning-threshold').textContent = config.learnWarningThreshold ?? 3;
+    document.getElementById('lbl-learned-count').textContent = (config.trustedWarningHashes || []).length;
     document.getElementById('cfg-hotkey').value = config.quickDropHotkey || 'Option+Space';
     document.getElementById('cfg-custom-guard').value = (config.customGuardRules || []).join('\n');
     document.getElementById('cfg-mcp-allowlist').value = (config.mcpAllowlist || []).join('\n');
@@ -948,6 +1004,9 @@ function wireUI() {
       airGapMode: document.getElementById('cfg-airgap').checked,
       commandGuard: document.getElementById('cfg-guard').checked,
       secretScanner: document.getElementById('cfg-scanner').checked,
+      learnWarningApprovals: document.getElementById('cfg-learn-warnings').checked,
+      learnWarningThreshold: Number(document.getElementById('cfg-warning-threshold').value),
+      warnOnUnverifiedInput: document.getElementById('cfg-warn-unverified').checked,
       quickDropHotkey: document.getElementById('cfg-hotkey').value.trim(),
       customGuardRules: document.getElementById('cfg-custom-guard').value.split('\n').map(s => s.trim()).filter(Boolean),
       mcpAllowlist: document.getElementById('cfg-mcp-allowlist').value.split('\n').map(s => s.trim()).filter(Boolean)
@@ -969,6 +1028,14 @@ function wireUI() {
   };
 
   document.getElementById('btn-export-cfg').onclick = async () => { const r = await window.aegis.config.exportFile(); if (r.ok) showToast('Dotfiles config exported (API key stripped)'); };
+  document.getElementById('btn-clear-learned').onclick = async () => {
+    const result = await window.aegis.security.clearLearned();
+    if (result.ok) {
+      config = result.config;
+      document.getElementById('lbl-learned-count').textContent = '0';
+      showToast('Learned command permissions cleared');
+    }
+  };
   document.getElementById('btn-import-cfg').onclick = async () => {
     const res = await window.aegis.config.importFile();
     if (res.ok && res.config) {
@@ -1052,6 +1119,20 @@ function wireUI() {
     else if (action === 'font-dec') { config.fontSize = Math.max(10, Number(config.fontSize || 13) - 1); applyAesthetics(config); }
     else if (action === 'font-reset') { config.fontSize = 13; applyAesthetics(config); }
   });
+
+  window.addEventListener('keydown', (event) => {
+    const guardVisible = !document.getElementById('modal-guard').classList.contains('hidden');
+    if (!pendingGuardedAction || !guardVisible) return;
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      document.getElementById('btn-guard-proceed').click();
+    } else if (event.key === 'Escape') {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      document.getElementById('btn-guard-cancel').click();
+    }
+  }, true);
 
   // Global macOS Keyboard Shortcuts
   window.addEventListener('keydown', (e) => {

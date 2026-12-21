@@ -15,6 +15,8 @@ contextBridge.exposeInMainWorld('aegis', {
   },
   security: {
     evaluate: (command, isPaste = false) => ipcRenderer.invoke('sec:evaluate', { command, isPaste }),
+    recordApproval: (command) => ipcRenderer.invoke('sec:recordApproval', { command }),
+    clearLearned: () => ipcRenderer.invoke('sec:clearLearned'),
     redact: (text) => ipcRenderer.invoke('sec:redact', { text }),
     wipeClipboard: () => ipcRenderer.invoke('sec:wipeClipboard')
   },

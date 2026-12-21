@@ -16,4 +16,6 @@ AegisTerm v3 gives you visual live-editing in the **Appearance** tab (`⌘,`) ba
 * **Glass Opacity:** Tune macOS under-window vibrancy from `65%` to `100%` in real time.
 * **Custom Accent:** Override any theme's focus ring, active tab glow, and primary buttons with any hex color.
 * **RGB Edge Trace:** Enable an optional click-through line around the app, then tune its cycle from `2–12s` and glow from `20–100%`. Its colors come from the active theme and custom accent. It is off by default and respects reduced-motion accessibility settings.
+* **Warning Learning:** In **Security & Dotfiles**, repeated explicit approvals learn exact non-critical commands by default after the configured threshold. Stored entries are SHA-256 hashes only, and **Clear Learned Permissions** resets them immediately. Critical warnings never auto-learn.
+* **Interactive Apps:** Alternate-screen terminal apps such as Copilot do not trigger false shell-history warnings. A separate setting controls warnings for history, completion, and cursor-edited commands in normal shell mode.
 * **Dotfiles Export/Import:** Use **Security & Dotfiles → Export Dotfiles JSON** to save your entire visual and workflow setup for Git—your `apiKey` is automatically stripped on export so you never commit credentials. Imports are type-checked, and config writes are atomic and owner-only.

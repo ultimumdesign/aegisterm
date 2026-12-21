@@ -104,5 +104,16 @@
     return { kind: 'input', reliable: tracker.reliable };
   }
 
-  return { consumeInput, createInputTracker, hasIncompleteShellSyntax, markUnreliable, resetInputTracker };
+  function needsUnverifiedWarning({ reliable, alternateScreen = false, enabled = true }) {
+    return enabled && !reliable && !alternateScreen;
+  }
+
+  return {
+    consumeInput,
+    createInputTracker,
+    hasIncompleteShellSyntax,
+    markUnreliable,
+    needsUnverifiedWarning,
+    resetInputTracker
+  };
 });

@@ -4,6 +4,8 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const {
   evaluateCommand,
+  fingerprintCommand,
+  recordWarningApproval,
   detectNewSecrets,
   detectSecrets,
   redactSecrets,
@@ -75,4 +77,22 @@ test('detects a private key completed after a multi-kilobyte overlap', () => {
   assert.deepEqual(detectNewSecrets(key.slice(0, -30), key.slice(-30)), [
     { name: 'Private Key Block' }
   ]);
+});
+
+test('learns only repeated non-critical exact commands after approval', () => {
+  let config = {
+    learnWarningApprovals: true,
+    learnWarningThreshold: 3,
+    warningApprovalCounts: {},
+    trustedWarningHashes: [],
+    customGuardRules: []
+  };
+  for (let index = 1; index <= 3; index += 1) {
+    const approval = recordWarningApproval(config, 'sudo whoami');
+    assert.equal(approval.count, index);
+    assert.equal(approval.learned, index === 3);
+    config = { ...config, ...approval };
+  }
+  assert.deepEqual(config.trustedWarningHashes, [fingerprintCommand('sudo whoami')]);
+  assert.equal(recordWarningApproval(config, 'rm -rf /').learned, false);
 });
