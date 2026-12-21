@@ -4,8 +4,8 @@ AegisTerm v3 ships with a ready-to-run GitHub Actions pipeline (`.github/workflo
 
 The committed `package-lock.json` is used by CI. Keep it in sync with `package.json` so `npm ci` installs the same build tools and native dependencies on every run.
 
-## 1. Required GitHub Repository Secrets
-To distribute Gatekeeper-clean `.dmg` and `.zip` releases on macOS without "unidentified developer" warnings, add these secrets under **Settings → Secrets and variables → Actions**:
+## 1. Optional GitHub Repository Secrets
+To distribute Gatekeeper-clean `.dmg` and `.zip` releases on macOS without "unidentified developer" warnings, add these secrets under **Settings → Secrets and variables → Actions**. Without them, the workflow still builds and publishes unsigned Apple Silicon and Intel assets:
 
 | Secret | Description |
 | --- | --- |
@@ -15,7 +15,7 @@ To distribute Gatekeeper-clean `.dmg` and `.zip` releases on macOS without "unid
 | `APPLE_APP_SPECIFIC_PASSWORD` | App-specific password generated at appleid.apple.com |
 | `APPLE_TEAM_ID` | Your 10-character Apple Developer Team ID |
 
-The tagged release workflow stops before packaging if any required credential is missing. For local unsigned/internal builds, `scripts/notarize.js` still skips notarization when Apple credentials are not present.
+When Apple credentials are missing, electron-builder produces an unsigned package and `scripts/notarize.js` skips notarization. If signing credentials are present without the notarization credentials, signing runs without notarization.
 
 ## 2. Releasing a New Version
 ```bash
@@ -25,4 +25,4 @@ git push --follow-tags
 ```
 Pushing any `v*` tag triggers:
 1. `test-and-audit` on `macos-15` (`npm ci`, `npm test`, `npm audit`)
-2. `build-and-release-mac` validating the signing/notarization secrets, then running `electron-builder --mac dmg zip --x64 --arm64 --publish always` to publish signed, notarized Apple Silicon (`arm64`) and Intel (`x64`) artifacts directly to GitHub Releases.
+2. `build-and-release-mac` running `electron-builder --mac dmg zip --x64 --arm64 --publish always` to publish Apple Silicon (`arm64`) and Intel (`x64`) artifacts directly to GitHub Releases. Artifacts are signed and notarized only when the matching secrets are configured.
