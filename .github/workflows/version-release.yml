@@ -86,7 +86,7 @@ jobs:
           echo "- Previous version: \`$OLD_VERSION\`" >> "$GITHUB_STEP_SUMMARY"
           echo "- New version: \`$VERSION\`" >> "$GITHUB_STEP_SUMMARY"
           echo "- Release type: $BUMP" >> "$GITHUB_STEP_SUMMARY"
-      - name: Build & Publish macOS DMG/ZIP
+      - name: Build macOS DMG/ZIP
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           CSC_LINK: ${{ secrets.CSC_LINK }}
@@ -101,7 +101,7 @@ jobs:
           fi
           export GITHUB_REF="refs/tags/$RELEASE_TAG"
           export GITHUB_REF_NAME="$RELEASE_TAG"
-          npm run dist:mac:publish
+          npm run dist:mac
       - name: Validate signed app bundles
         if: steps.signing.outputs.mode == 'signed'
         run: |
@@ -109,3 +109,18 @@ jobs:
             codesign --verify --deep --strict --verbose=2 "$app"
             spctl --assess --type execute --verbose=4 "$app"
           done
+      - name: Publish GitHub release assets
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          shopt -s nullglob
+          assets=(dist/AegisTerm-*.dmg dist/AegisTerm-*.dmg.blockmap dist/AegisTerm-*-mac.zip dist/AegisTerm-*-mac.zip.blockmap)
+          if [ "${#assets[@]}" -eq 0 ]; then
+            echo "No release assets were built." >&2
+            exit 1
+          fi
+          if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
+            gh release upload "$RELEASE_TAG" "${assets[@]}" --clobber
+          else
+            gh release create "$RELEASE_TAG" "${assets[@]}" --title "AegisTerm ${RELEASE_TAG#v}" --notes "AegisTerm ${RELEASE_TAG#v} for macOS."
+          fi
