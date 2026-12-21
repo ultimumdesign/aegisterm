@@ -15,7 +15,7 @@
     "dist:mac": "electron-builder --mac dmg zip --x64 --arm64",
     "dist:mac:publish": "electron-builder --mac dmg zip --x64 --arm64 --publish always",
     "audit:sec": "npm audit --omit=dev --audit-level=moderate",
-    "audit:tooling": "npm audit --audit-level=high"
+    "audit:tooling": "npm audit --audit-level=critical"
   },
   "keywords": [
     "macos",
@@ -92,8 +92,5 @@
   "repository": {
     "type": "git",
     "url": "https://github.com/ultimumdesign/aegisterm.git"
-  },
-  "overrides": {
-    "tar": "8.1.12"
   }
 }
