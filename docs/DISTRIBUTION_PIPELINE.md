@@ -18,11 +18,17 @@ To distribute Gatekeeper-clean `.dmg` and `.zip` releases on macOS without "unid
 When Apple credentials are missing, electron-builder produces an unsigned package and `scripts/notarize.js` skips notarization. If signing credentials are present without the notarization credentials, signing runs without notarization.
 
 ## 2. Releasing a New Version
-```bash
-npm test
-npm version minor   # bumps package.json and creates a git tag (e.g. v3.1.0)
-git push --follow-tags
-```
-Pushing any `v*` tag triggers:
-1. `test-and-audit` on `macos-15` (`npm ci`, `npm test`, `npm audit`)
-2. `build-and-release-mac` running `electron-builder --mac dmg zip --x64 --arm64 --publish always` to publish Apple Silicon (`arm64`) and Intel (`x64`) artifacts directly to GitHub Releases. Artifacts are signed and notarized only when the matching secrets are configured.
+
+Use the **Version & Release** workflow; do not run version commands locally.
+
+1. Open [Actions → Version & Release](https://github.com/ultimumdesign/aegisterm/actions/workflows/version-release.yml).
+2. Choose **Run workflow → main**.
+3. Select the change that matches your release:
+
+| Choose | Use it for | Example |
+| --- | --- | --- |
+| `patch - fixes only` | A bug fix, copy change, or polish with no new capability | `3.0.0` → `3.0.1` |
+| `minor - new features` | Backward-compatible features or meaningful additions | `3.0.1` → `3.1.0` |
+| `major - breaking changes` | A redesign or change that can break existing workflows/config | `3.1.0` → `4.0.0` |
+
+The workflow shows the old and new version in its summary, updates `package.json` and `package-lock.json`, commits and tags the version on `main`, runs the test suite, and publishes Apple Silicon (`arm64`) and Intel (`x64`) DMG/ZIP assets to GitHub Releases. Choose `patch` when unsure; it is the default and lowest-risk increment.

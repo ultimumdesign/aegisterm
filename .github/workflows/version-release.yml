@@ -1,0 +1,83 @@
+name: Version & Release
+run-name: Release AegisTerm · ${{ inputs.bump }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      bump:
+        description: What changed?
+        required: true
+        default: patch - fixes only
+        type: choice
+        options:
+          - patch - fixes only
+          - minor - new features
+          - major - breaking changes
+
+permissions:
+  contents: write
+
+concurrency:
+  group: app-release
+  cancel-in-progress: false
+
+jobs:
+  version-and-publish:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - name: Increment version and create tag
+        run: |
+          if [ "$GITHUB_REF_NAME" != "main" ]; then
+            echo "Run this workflow from the main branch." >&2
+            exit 1
+          fi
+          case "${{ inputs.bump }}" in
+            "patch - fixes only") BUMP=patch ;;
+            "minor - new features") BUMP=minor ;;
+            "major - breaking changes") BUMP=major ;;
+            *) echo "Unknown release choice" >&2; exit 1 ;;
+          esac
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          OLD_VERSION="$(node -p "require('./package.json').version")"
+          npm version "$BUMP" --no-git-tag-version
+          VERSION="$(node -p "require('./package.json').version")"
+          TAG="v$VERSION"
+          if git rev-parse "$TAG" >/dev/null 2>&1; then
+            echo "Tag $TAG already exists" >&2
+            exit 1
+          fi
+          git add package.json package-lock.json
+          git commit -m "chore: release $VERSION"
+          git tag -a "$TAG" -m "AegisTerm $VERSION"
+          git push origin "HEAD:${GITHUB_REF_NAME}" "$TAG"
+          echo "RELEASE_TAG=$TAG" >> "$GITHUB_ENV"
+          echo "## Release $TAG" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Previous version: \`$OLD_VERSION\`" >> "$GITHUB_STEP_SUMMARY"
+          echo "- New version: \`$VERSION\`" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Release type: $BUMP" >> "$GITHUB_STEP_SUMMARY"
+      - name: Build & Publish macOS DMG/ZIP
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          CSC_LINK: ${{ secrets.CSC_LINK }}
+          CSC_KEY_PASSWORD: ${{ secrets.CSC_KEY_PASSWORD }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          if [ -z "$CSC_LINK" ]; then
+            unset CSC_LINK CSC_KEY_PASSWORD
+            export CSC_IDENTITY_AUTO_DISCOVERY=false
+          fi
+          export GITHUB_REF="refs/tags/$RELEASE_TAG"
+          export GITHUB_REF_NAME="$RELEASE_TAG"
+          npm run dist:mac:publish

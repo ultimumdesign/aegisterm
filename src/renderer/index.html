@@ -28,11 +28,25 @@
       <button id="btn-zoom" class="pill-btn" title="Zoom Active Pane (⌘⇧Enter)">⤢</button>
       <button id="btn-broadcast" class="pill-btn" title="Broadcast Input to All Panes (⌘⇧I)">📡</button>
       <button id="btn-search" class="pill-btn" title="Search Scrollback (⌘F)">🔍</button>
-      <button id="btn-ssh" class="pill-btn" title="SSH Bookmarks (⌘⇧S)">SSH</button>
-      <button id="btn-snippets" class="pill-btn" title="Snippets & Profiles (⌘⇧P)">Snippets</button>
       <button id="btn-ai-palette" class="pill-btn accent-pill" title="AI Command Palette (⌘K)">⌘K AI</button>
-      <button id="btn-sec-tools" class="pill-btn" title="SecOps Quick-Audit">SecOps</button>
-      <button id="btn-audit" class="pill-btn" title="Tamper-Evident Audit Log">Audit</button>
+      <div class="utility-dock" aria-label="Terminal utilities">
+        <button id="btn-ssh" class="utility-btn" title="SSH Bookmarks (⌘⇧S)" aria-label="SSH Bookmarks">
+          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3.5 5.5h6v3h-6zm7.2 0h5.8v3h-5.8zm-7.2 6h5.8v3H3.5zm7 0h6v3h-6zM6.5 2.5v3m7 9v3" /></svg>
+          <span>SSH</span>
+        </button>
+        <button id="btn-snippets" class="utility-btn" title="Snippets & Profiles (⌘⇧P)" aria-label="Snippets and Profiles">
+          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M7.2 4.5 2.8 10l4.4 5.5m5.6-11 4.4 5.5-4.4 5.5M11.5 3 8.5 17" /></svg>
+          <span>Snippets</span>
+        </button>
+        <button id="btn-sec-tools" class="utility-btn" title="SecOps Quick-Audit" aria-label="SecOps Quick-Audit">
+          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 2.5 16.5 5v4.3c0 4-2.7 6.5-6.5 8.2-3.8-1.7-6.5-4.2-6.5-8.2V5zM7.2 9.8l1.8 1.8 3.9-4" /></svg>
+          <span>SecOps</span>
+        </button>
+        <button id="btn-audit" class="utility-btn" title="Tamper-Evident Audit Log" aria-label="Tamper-Evident Audit Log">
+          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5.5 3.5h9v13h-9zM8 7h4m-4 3h4m-4 3h2.5M3.5 5.5v11" /></svg>
+          <span>Audit</span>
+        </button>
+      </div>
       <button id="btn-settings" class="pill-btn" title="Appearance, AI & Security Settings (⌘,)">⚙</button>
     </div>
   </header>
@@ -57,8 +71,13 @@
 
     <aside id="side-drawer" class="side-drawer hidden">
       <div class="drawer-header">
-        <span id="drawer-title">Drawer</span>
-        <button id="btn-close-drawer" class="icon-btn" aria-label="Close drawer">✕</button>
+        <div class="drawer-heading">
+          <span id="drawer-kicker" class="drawer-kicker">Workspace utility</span>
+          <span id="drawer-title">Drawer</span>
+        </div>
+        <button id="btn-close-drawer" class="drawer-close" aria-label="Close drawer">
+          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m5 5 10 10M15 5 5 15" /></svg>
+        </button>
       </div>
       <div id="drawer-body" class="drawer-body"></div>
     </aside>

@@ -16,6 +16,8 @@
 [![AI](https://img.shields.io/badge/AI-Air--Gapped%20Ollama%20%7C%20BYOK-bc8cff?style=flat-square&logo=ollama&logoColor=white)](docs/SECURITY_ARCHITECTURE.md)
 [![MCP](https://img.shields.io/badge/MCP-127.0.0.1%20Allowlisted-00f5d4?style=flat-square&logo=json&logoColor=black)](docs/SECURITY_ARCHITECTURE.md)
 
+[**Explore the interactive AegisTerm showcase →**](https://ultimumdesign.github.io/aegisterm/)
+
 </div>
 
 ---
@@ -70,6 +72,16 @@ Optional modern CLI + Nerd Font bootstrap:
 ```bash
 ./scripts/install-shell-extras.sh
 ```
+
+## Release Versioning
+
+Releases are made from one GitHub Actions workflow. Open **Actions → Version & Release**, run it from `main`, and choose:
+
+- **patch - fixes only** — bug fixes and polish (`3.0.0` → `3.0.1`)
+- **minor - new features** — backward-compatible features (`3.0.1` → `3.1.0`)
+- **major - breaking changes** — major redesigns or breaking behavior (`3.1.0` → `4.0.0`)
+
+When unsure, use **patch**. The workflow updates the manifests, commits and tags the version, tests, builds, and publishes the release for you.
 
 ---
 

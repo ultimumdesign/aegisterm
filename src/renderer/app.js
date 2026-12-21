@@ -46,6 +46,23 @@ const SEC_QUICK_TOOLS = [
   }
 ];
 
+const UTILITY_ICONS = {
+  profile: '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3.5 5.5h13v10h-13zm3 0V3.5m7 2V3.5M7 10l2 2 4-4" /></svg>',
+  snippet: '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M7.2 4.5 2.8 10l4.4 5.5m5.6-11 4.4 5.5-4.4 5.5M11.5 3 8.5 17" /></svg>',
+  security: '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 2.5 16.5 5v4.3c0 4-2.7 6.5-6.5 8.2-3.8-1.7-6.5-4.2-6.5-8.2V5zM7.2 9.8l1.8 1.8 3.9-4" /></svg>',
+  ssh: '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3.5 5.5h6v3h-6zm7.2 0h5.8v3h-5.8zm-7.2 6h5.8v3H3.5zm7 0h6v3h-6zM6.5 2.5v3m7 9v3" /></svg>'
+};
+
+function escapeHtml(value) {
+  return String(value ?? '').replace(/[&<>"']/g, char => ({
+    '&': '&amp;',
+    '<': '&lt;',
+    '>': '&gt;',
+    '"': '&quot;',
+    "'": '&#39;'
+  })[char]);
+}
+
 
 let toastTimer = null;
 function showToast(msg) {
@@ -369,9 +386,24 @@ function showGuardModal(paneId, command, evalResult, kind = 'enter') {
 }
 
 function openDrawer(title, html) {
+  const drawer = document.getElementById('side-drawer');
+  const section = title.includes('SSH') ? 'ssh'
+    : title.includes('Snippet') || title.includes('Profile') ? 'snippets'
+    : title.includes('SecOps') ? 'security'
+    : title.includes('Audit') ? 'audit'
+    : 'workspace';
+  const labels = {
+    ssh: 'Secure connections',
+    snippets: 'Launch & reuse',
+    security: 'Security toolkit',
+    audit: 'Integrity ledger',
+    workspace: 'Workspace utility'
+  };
+  drawer.dataset.section = section;
+  document.getElementById('drawer-kicker').textContent = labels[section];
   document.getElementById('drawer-title').textContent = title;
   document.getElementById('drawer-body').innerHTML = html;
-  document.getElementById('side-drawer').classList.remove('hidden');
+  drawer.classList.remove('hidden');
   fitAll();
 }
 
@@ -447,18 +479,38 @@ function wireUI() {
   // Snippets & Profiles Drawer
   const openSnippets = () => {
     const profilesHtml = (config.profiles || []).map((pr, i) => `
-      <button class="sec-tool-btn profile-btn" data-idx="${i}">
-        <strong>Launch: ${pr.name}</strong>
-        <small>${pr.sandbox ? '[Sandbox] ' : ''}${pr.command || 'Default login shell'}</small>
+      <button class="utility-card profile-btn" data-idx="${i}">
+        <span class="utility-card-icon">${UTILITY_ICONS.profile}</span>
+        <span class="utility-card-copy">
+          <strong>${escapeHtml(pr.name)}</strong>
+          <code>${escapeHtml(pr.command || 'Default login shell')}</code>
+          <span class="utility-card-meta">${pr.sandbox ? 'Isolated environment' : 'Local session'}</span>
+        </span>
+        <span class="utility-card-arrow" aria-hidden="true">↗</span>
       </button>
     `).join('');
     const snippetsHtml = (config.snippets || []).map((sn, i) => `
-      <button class="sec-tool-btn snippet-btn" data-idx="${i}">
-        <strong>[${sn.category}] ${sn.name}</strong>
-        <small>${sn.cmd}</small>
+      <button class="utility-card snippet-btn" data-idx="${i}">
+        <span class="utility-card-icon">${UTILITY_ICONS.snippet}</span>
+        <span class="utility-card-copy">
+          <span class="utility-card-category">${escapeHtml(sn.category)}</span>
+          <strong>${escapeHtml(sn.name)}</strong>
+          <code>${escapeHtml(sn.cmd)}</code>
+        </span>
+        <span class="utility-card-arrow" aria-hidden="true">→</span>
       </button>
     `).join('');
-    openDrawer('Profiles & Command Snippets', `<h4>Session Profiles</h4>${profilesHtml}<h4>Saved Snippets</h4>${snippetsHtml}`);
+    openDrawer('Profiles & Command Snippets', `
+      <div class="drawer-intro">Start a shaped session or inject a trusted command into the active pane.</div>
+      <section class="drawer-section">
+        <div class="drawer-section-heading"><span>Session profiles</span><span>${(config.profiles || []).length}</span></div>
+        <div class="utility-list">${profilesHtml || '<div class="drawer-empty">No session profiles configured.</div>'}</div>
+      </section>
+      <section class="drawer-section">
+        <div class="drawer-section-heading"><span>Saved snippets</span><span>${(config.snippets || []).length}</span></div>
+        <div class="utility-list">${snippetsHtml || '<div class="drawer-empty">No command snippets saved.</div>'}</div>
+      </section>
+    `);
 
     document.querySelectorAll('.profile-btn').forEach(btn => {
       btn.onclick = () => {
@@ -570,13 +622,22 @@ function wireUI() {
   // SecOps Drawer
   document.getElementById('btn-sec-tools').onclick = () => {
     const html = SEC_QUICK_TOOLS.map((t, idx) => `
-      <button class="sec-tool-btn" data-idx="${idx}">
-        <strong>${t.name}</strong>
-        <small>${t.desc}</small>
+      <button class="utility-card sec-op-btn" data-idx="${idx}">
+        <span class="utility-card-icon">${UTILITY_ICONS.security}</span>
+        <span class="utility-card-copy">
+          <strong>${escapeHtml(t.name)}</strong>
+          <span>${escapeHtml(t.desc)}</span>
+          <span class="utility-card-meta">Runs in active pane</span>
+        </span>
+        <span class="utility-card-arrow" aria-hidden="true">→</span>
       </button>
     `).join('');
-    openDrawer('SecOps Quick-Audit', html);
-    document.querySelectorAll('.sec-tool-btn').forEach(btn => {
+    openDrawer('SecOps Quick-Audit', `
+      <div class="drawer-intro">Fast, auditable security checks without leaving your terminal context.</div>
+      <div class="drawer-section-heading"><span>Ready to run</span><span>${SEC_QUICK_TOOLS.length}</span></div>
+      <div class="utility-list">${html}</div>
+    `);
+    document.querySelectorAll('.sec-op-btn').forEach(btn => {
       btn.onclick = () => {
         const tool = SEC_QUICK_TOOLS[Number(btn.dataset.idx)];
         if (activePaneId) window.aegis.pty.write(activePaneId, tool.cmd + '\r');
@@ -588,14 +649,25 @@ function wireUI() {
   document.getElementById('btn-audit').onclick = async () => {
     const { chain, recent } = await window.aegis.audit.status();
     const badge = chain.valid
-      ? `<div class="status-badge ok">SHA-256 Chain Verified (${chain.count} records)</div>`
-      : `<div class="status-badge danger">Chain Tamper Detected at record #${chain.brokenAt}</div>`;
+      ? `<div class="integrity-banner valid"><span class="integrity-mark">✓</span><span><strong>Chain verified</strong><small>SHA-256 integrity · ${chain.count} records</small></span></div>`
+      : `<div class="integrity-banner invalid"><span class="integrity-mark">!</span><span><strong>Tampering detected</strong><small>First break at record #${chain.brokenAt}</small></span></div>`;
     const list = recent.map(r => `
-      <div class="code-block" style="margin-top:8px;">
-        <strong>${r.type}</strong> <small>${r.ts}</small>\n${JSON.stringify(r.payload)}
+      <div class="audit-event">
+        <span class="audit-timeline-dot" aria-hidden="true"></span>
+        <div class="audit-event-head">
+          <strong>${escapeHtml(r.type)}</strong>
+          <time>${escapeHtml(r.ts)}</time>
+        </div>
+        <pre>${escapeHtml(JSON.stringify(r.payload, null, 2))}</pre>
       </div>
     `).join('');
-    openDrawer('Tamper-Evident Audit Log', badge + list);
+    openDrawer('Tamper-Evident Audit Log', `
+      ${badge}
+      <div class="drawer-section">
+        <div class="drawer-section-heading"><span>Recent events</span><span>${recent.length}</span></div>
+        <div class="audit-timeline">${list || '<div class="drawer-empty">No audit events recorded yet.</div>'}</div>
+      </div>
+    `);
   };
 
   // Wipe Clipboard
@@ -758,16 +830,31 @@ function wireUI() {
   const openSSH = async () => {
     const hosts = await window.aegis.ssh.hosts();
     if (!hosts.length) {
-      openDrawer('SSH Bookmarks (~/.ssh/config)', '<p style="color:var(--muted)">No named Host entries found in <code>~/.ssh/config</code>.</p>');
+      openDrawer('SSH Bookmarks', `
+        <div class="drawer-empty drawer-empty-large">
+          ${UTILITY_ICONS.ssh}
+          <strong>No SSH hosts found</strong>
+          <span>Add named Host entries to <code>~/.ssh/config</code> to see them here.</span>
+        </div>
+      `);
       return;
     }
     const html = hosts.map((h, i) => `
-      <button class="sec-tool-btn ssh-btn" data-idx="${i}">
-        <strong>${h.alias}</strong>
-        <small>${h.user ? h.user + '@' : ''}${h.hostName || h.alias}:${h.port}</small>
+      <button class="utility-card ssh-btn" data-idx="${i}">
+        <span class="utility-card-icon">${UTILITY_ICONS.ssh}</span>
+        <span class="utility-card-copy">
+          <strong>${escapeHtml(h.alias)}</strong>
+          <code>${escapeHtml(h.user ? `${h.user}@` : '')}${escapeHtml(h.hostName || h.alias)}</code>
+          <span class="utility-card-meta">Port ${escapeHtml(h.port)}</span>
+        </span>
+        <span class="utility-card-arrow" aria-hidden="true">↗</span>
       </button>
     `).join('');
-    openDrawer('SSH Bookmarks (~/.ssh/config)', html);
+    openDrawer('SSH Bookmarks', `
+      <div class="drawer-intro">Bookmarks are read directly from <code>~/.ssh/config</code>. Each connection opens in a fresh tab.</div>
+      <div class="drawer-section-heading"><span>Saved hosts</span><span>${hosts.length}</span></div>
+      <div class="utility-list">${html}</div>
+    `);
     document.querySelectorAll('.ssh-btn').forEach(btn => {
       btn.onclick = () => {
         const h = hosts[Number(btn.dataset.idx)];
