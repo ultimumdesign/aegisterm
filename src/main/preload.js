@@ -10,7 +10,8 @@ contextBridge.exposeInMainWorld('aegis', {
     focus: (id) => ipcRenderer.send('pty:focus', { id }),
     kill: (id) => ipcRenderer.send('pty:kill', { id }),
     onData: (cb) => ipcRenderer.on('pty:data', (_e, payload) => cb(payload)),
-    onExit: (cb) => ipcRenderer.on('pty:exit', (_e, payload) => cb(payload))
+    onExit: (cb) => ipcRenderer.on('pty:exit', (_e, payload) => cb(payload)),
+    onExternalInput: (cb) => ipcRenderer.on('pty:external-input', (_e, payload) => cb(payload))
   },
   security: {
     evaluate: (command, isPaste = false) => ipcRenderer.invoke('sec:evaluate', { command, isPaste }),

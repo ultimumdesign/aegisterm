@@ -1,5 +1,7 @@
 'use strict';
 
+const APP_VERSION = require('../../package.json').version;
+
 const COMMAND_RULES = [
   {
     id: 'RM_ROOT_OR_HOME',
@@ -172,13 +174,35 @@ function evaluateCommand(command, { isPaste = false, customPatterns = [] } = {})
 }
 
 function detectSecrets(text) {
+  return detectSecretMatches(text).reduce((found, match) => {
+    if (!found.some(item => item.name === match.name)) found.push({ name: match.name });
+    return found;
+  }, []);
+}
+
+function detectSecretMatches(text) {
   if (!text) return [];
-  const found = [];
-  for (const p of SECRET_PATTERNS) {
-    p.regex.lastIndex = 0;
-    if (p.regex.test(text)) found.push({ name: p.name });
+  const matches = [];
+  const value = String(text);
+  for (const pattern of SECRET_PATTERNS) {
+    pattern.regex.lastIndex = 0;
+    let match;
+    while ((match = pattern.regex.exec(value)) !== null) {
+      matches.push({ name: pattern.name, start: match.index, end: match.index + match[0].length });
+      if (match[0].length === 0) pattern.regex.lastIndex += 1;
+    }
   }
-  return found;
+  return matches;
+}
+
+function detectNewSecrets(previousText, newText) {
+  const overlap = String(previousText || '').slice(-14000);
+  const joined = `${overlap}${newText || ''}`;
+  const newMatches = detectSecretMatches(joined).filter(match => match.end > overlap.length);
+  return newMatches.reduce((found, match) => {
+    if (!found.some(item => item.name === match.name)) found.push({ name: match.name });
+    return found;
+  }, []);
 }
 
 function redactSecrets(text) {
@@ -208,7 +232,7 @@ function redactSecrets(text) {
 }
 
 function buildSanitizedEnv(baseEnv, sandboxMode = false) {
-  const env = { ...baseEnv, TERM: 'xterm-256color', COLORTERM: 'truecolor', AEGISTERM: '3.0' };
+  const env = { ...baseEnv, TERM: 'xterm-256color', COLORTERM: 'truecolor', AEGISTERM: APP_VERSION };
   if (sandboxMode) {
     for (const key of Object.keys(env)) {
       const upper = key.toUpperCase();
@@ -224,6 +248,7 @@ function buildSanitizedEnv(baseEnv, sandboxMode = false) {
 module.exports = {
   evaluateCommand,
   detectSecrets,
+  detectNewSecrets,
   redactSecrets,
   buildSanitizedEnv
 };

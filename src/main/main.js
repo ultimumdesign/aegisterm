@@ -1,17 +1,19 @@
 'use strict';
 
-const { app, BrowserWindow, ipcMain, clipboard, shell, globalShortcut, Notification, dialog } = require('electron');
+const { app, BrowserWindow, ipcMain, clipboard, shell, globalShortcut, Notification, dialog, session } = require('electron');
 const path = require('path');
+const { pathToFileURL } = require('url');
 const fs = require('fs');
 const os = require('os');
 const pty = require('node-pty');
 
-const { evaluateCommand, detectSecrets, redactSecrets, buildSanitizedEnv } = require('./security');
+const { evaluateCommand, detectNewSecrets, redactSecrets, buildSanitizedEnv } = require('./security');
 const { CONFIG_DIR, logEvent, verifyChain, getRecentEvents } = require('./audit');
 const { listOllamaModels, queryAI } = require('./ai');
 const { MCPBridge, DEFAULT_ALLOWLIST } = require('./mcp-bridge');
 const { parseSSHConfig } = require('./ssh');
 const { buildAppMenu } = require('./menu');
+const { validateConfigPatch, writeJsonAtomic } = require('./config');
 
 const CONFIG_FILE = path.join(CONFIG_DIR, 'config.json');
 
@@ -50,7 +52,7 @@ const DEFAULT_CONFIG = {
   ],
   profiles: [
     { name: 'Local zsh', sandbox: false, command: '' },
-    { name: 'Sanitized Sandbox zsh', sandbox: true, command: '' },
+    { name: 'Sanitized Environment zsh', sandbox: true, command: '' },
     { name: 'Air-Gapped Alpine Docker', sandbox: true, command: 'docker run --rm -it --network none --cap-drop ALL alpine:latest sh' }
   ]
 };
@@ -65,19 +67,31 @@ function loadConfig() {
     fs.mkdirSync(CONFIG_DIR, { recursive: true, mode: 0o700 });
   }
   if (!fs.existsSync(CONFIG_FILE)) {
-    fs.writeFileSync(CONFIG_FILE, JSON.stringify(DEFAULT_CONFIG, null, 2), { mode: 0o600 });
+    writeJsonAtomic(CONFIG_FILE, DEFAULT_CONFIG);
     return { ...DEFAULT_CONFIG };
   }
   try {
-    return { ...DEFAULT_CONFIG, ...JSON.parse(fs.readFileSync(CONFIG_FILE, 'utf8')) };
-  } catch {
+    fs.chmodSync(CONFIG_FILE, 0o600);
+    const parsed = JSON.parse(fs.readFileSync(CONFIG_FILE, 'utf8'));
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new TypeError('Config must be a JSON object');
+    const saved = {};
+    for (const [field, value] of Object.entries(parsed)) {
+      try {
+        Object.assign(saved, validateConfigPatch({ [field]: value }));
+      } catch (error) {
+        console.error(`AegisTerm ignored invalid config field ${field}: ${error.message}`);
+      }
+    }
+    return { ...DEFAULT_CONFIG, ...saved };
+  } catch (error) {
+    console.error(`AegisTerm ignored an invalid config file: ${error.message}`);
     return { ...DEFAULT_CONFIG };
   }
 }
 
 function saveConfig(next) {
-  const merged = { ...loadConfig(), ...next };
-  fs.writeFileSync(CONFIG_FILE, JSON.stringify(merged, null, 2), { mode: 0o600 });
+  const merged = { ...loadConfig(), ...validateConfigPatch(next) };
+  writeJsonAtomic(CONFIG_FILE, merged);
   registerQuickDropHotkey(merged.quickDropHotkey);
   return merged;
 }
@@ -104,9 +118,10 @@ const mcpBridge = new MCPBridge(
     recentOutput: activePaneId ? (ptyBuffers.get(activePaneId) || '') : ''
   }),
   (cmd) => {
-    if (activePaneId && ptys.has(activePaneId)) {
-      ptys.get(activePaneId).write(`${cmd}\r`);
-    }
+    if (!activePaneId || !ptys.has(activePaneId)) return false;
+    mainWindow?.webContents.send('pty:external-input', { id: activePaneId });
+    ptys.get(activePaneId).write(`\x03${cmd}\r`);
+    return true;
   },
   () => loadConfig().mcpAllowlist || DEFAULT_ALLOWLIST
 );
@@ -129,11 +144,18 @@ function createWindow() {
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
-      spellcheck: false
+      spellcheck: false,
+      devTools: !app.isPackaged,
+      webviewTag: false
     }
   });
 
-  mainWindow.loadFile(path.join(__dirname, '../renderer/index.html'));
+  const rendererPath = path.join(__dirname, '../renderer/index.html');
+  const rendererUrl = pathToFileURL(rendererPath).toString();
+  mainWindow.loadFile(rendererPath);
+  mainWindow.webContents.on('will-navigate', (event, url) => {
+    if (url !== rendererUrl) event.preventDefault();
+  });
 
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
     if (/^https?:\/\//i.test(url)) shell.openExternal(url);
@@ -147,10 +169,11 @@ function createWindow() {
   });
 
   registerQuickDropHotkey(cfg.quickDropHotkey);
-  logEvent('APP_START', { version: '3.0.0', platform: process.platform, arch: process.arch });
+  logEvent('APP_START', { version: app.getVersion(), platform: process.platform, arch: process.arch });
 }
 
 app.whenReady().then(() => {
+  session.defaultSession.setPermissionRequestHandler((_contents, _permission, callback) => callback(false));
   createWindow();
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow();
@@ -170,7 +193,7 @@ app.on('window-all-closed', () => {
 });
 
 // --- PTY IPC ---
-ipcMain.handle('pty:create', (_evt, { id, cols = 100, rows = 30, sandbox = false, cwd, startupCmd = '' }) => {
+ipcMain.handle('pty:create', (_evt, { id, cols = 100, rows = 30, sandbox = false, cwd }) => {
   const defaultShell = process.env.SHELL || '/bin/zsh';
   const env = buildSanitizedEnv(process.env, sandbox);
   const startDir = cwd && fs.existsSync(cwd) ? cwd : os.homedir();
@@ -195,7 +218,7 @@ ipcMain.handle('pty:create', (_evt, { id, cols = 100, rows = 30, sandbox = false
     const cfg = loadConfig();
     let secretHits = [];
     if (cfg.secretScanner) {
-      secretHits = detectSecrets(data);
+      secretHits = detectNewSecrets(prev, data);
       if (secretHits.length > 0) {
         logEvent('SECRET_IN_OUTPUT', { paneId: id, types: secretHits.map(s => s.name) });
       }
@@ -213,12 +236,6 @@ ipcMain.handle('pty:create', (_evt, { id, cols = 100, rows = 30, sandbox = false
       mainWindow.webContents.send('pty:exit', { id, exitCode });
     }
   });
-
-  if (startupCmd) {
-    setTimeout(() => {
-      try { proc.write(`${startupCmd}\r`); } catch {}
-    }, 350);
-  }
 
   logEvent('PTY_CREATED', { id, sandbox, shell: defaultShell });
   return { ok: true, id, sandbox };
@@ -283,7 +300,10 @@ ipcMain.handle('audit:status', () => ({
 }));
 
 // --- AI IPC ---
-ipcMain.handle('ai:models', async () => listOllamaModels(loadConfig().ollamaUrl));
+ipcMain.handle('ai:models', async () => {
+  const cfg = loadConfig();
+  return listOllamaModels(cfg.ollamaUrl, { allowRemote: !cfg.airGapMode });
+});
 
 ipcMain.handle('ai:query', async (_evt, { mode, prompt, paneId }) => {
   const cfg = loadConfig();
@@ -314,12 +334,24 @@ ipcMain.handle('config:import', async () => {
     filters: [{ name: 'JSON', extensions: ['json'] }]
   });
   if (canceled || !filePaths?.[0]) return { ok: false };
-  const parsed = JSON.parse(fs.readFileSync(filePaths[0], 'utf8'));
-  delete parsed.apiKey;
-  const saved = saveConfig(parsed);
-  return { ok: true, config: saved };
+  try {
+    if (fs.statSync(filePaths[0]).size > 1024 * 1024) throw new RangeError('Config file must be smaller than 1 MB');
+    const parsed = JSON.parse(fs.readFileSync(filePaths[0], 'utf8'));
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new TypeError('Config must be a JSON object');
+    delete parsed.apiKey;
+    const saved = saveConfig(parsed);
+    return { ok: true, config: saved };
+  } catch (error) {
+    return { ok: false, error: error.message };
+  }
 });
 
 // --- MCP IPC ---
-ipcMain.handle('mcp:toggle', (_evt, { enable }) => (enable ? mcpBridge.start() : mcpBridge.stop()));
+ipcMain.handle('mcp:toggle', async (_evt, { enable }) => {
+  try {
+    return { ok: true, ...(enable ? await mcpBridge.start() : mcpBridge.stop()) };
+  } catch (error) {
+    return { ok: false, error: error.message };
+  }
+});
 ipcMain.handle('mcp:status', () => mcpBridge.getStatus());

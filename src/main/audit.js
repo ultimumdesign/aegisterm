@@ -13,6 +13,7 @@ function ensureDir(dirPath = CONFIG_DIR) {
   if (!fs.existsSync(dirPath)) {
     fs.mkdirSync(dirPath, { recursive: true, mode: 0o700 });
   }
+  fs.chmodSync(dirPath, 0o700);
 }
 
 function getLastHash(auditPath = AUDIT_FILE) {
@@ -50,6 +51,7 @@ function logEvent(type, payload = {}, auditPath = AUDIT_FILE) {
 
   const record = { ...entry, hash };
   fs.appendFileSync(auditPath, JSON.stringify(record) + '\n', { mode: 0o600 });
+  fs.chmodSync(auditPath, 0o600);
   return record;
 }
 

@@ -323,6 +323,11 @@ h1 span,
 .app-window {
   --rgb-demo-duration: 6s;
   --rgb-demo-opacity: 0.6;
+  --rgb-demo-1: #58a6ff;
+  --rgb-demo-2: #bc8cff;
+  --rgb-demo-3: #58a6ff;
+  --rgb-demo-4: #39c5cf;
+  --rgb-demo-5: #3fb950;
   position: relative;
   overflow: hidden;
   border: 1px solid rgba(155, 178, 224, 0.17);
@@ -341,11 +346,11 @@ h1 span,
   background: conic-gradient(
     from var(--showcase-rgb-angle),
     transparent 0deg 210deg,
-    #ff4d8d 230deg,
-    #ffcf4a 255deg,
-    #4dffb8 280deg,
-    #4dc3ff 305deg,
-    #a56eff 330deg,
+    var(--rgb-demo-2) 230deg,
+    var(--rgb-demo-5) 255deg,
+    var(--rgb-demo-4) 280deg,
+    var(--rgb-demo-3) 305deg,
+    var(--rgb-demo-1) 330deg,
     transparent 355deg 360deg
   );
   content: "";
@@ -373,8 +378,12 @@ h1 span,
 }
 
 @keyframes showcase-rgb-breathe {
-  0%, 100% { filter: drop-shadow(0 0 2px rgba(88, 166, 255, 0.28)) brightness(0.9); }
-  50% { filter: drop-shadow(0 0 8px rgba(164, 110, 255, 0.58)) brightness(1.25); }
+  0%, 100% {
+    filter: drop-shadow(0 0 2px color-mix(in srgb, var(--rgb-demo-1) 30%, transparent)) brightness(0.9);
+  }
+  50% {
+    filter: drop-shadow(0 0 8px color-mix(in srgb, var(--rgb-demo-2) 58%, transparent)) brightness(1.25);
+  }
 }
 
 .app-titlebar {

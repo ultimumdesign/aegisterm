@@ -18,6 +18,11 @@
   --font-ui: -apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif;
   --rgb-duration: 6s;
   --rgb-intensity: 0.6;
+  --rgb-color-1: #58a6ff;
+  --rgb-color-2: #bc8cff;
+  --rgb-color-3: #58a6ff;
+  --rgb-color-4: #39c5cf;
+  --rgb-color-5: #3fb950;
 }
 
 @property --rgb-angle {
@@ -49,11 +54,11 @@ body.rgb-edge::before {
   background: conic-gradient(
     from var(--rgb-angle),
     transparent 0deg 210deg,
-    #ff4d8d 230deg,
-    #ffcf4a 255deg,
-    #4dffb8 280deg,
-    #4dc3ff 305deg,
-    #a56eff 330deg,
+    var(--rgb-color-2) 230deg,
+    var(--rgb-color-5) 255deg,
+    var(--rgb-color-4) 280deg,
+    var(--rgb-color-3) 305deg,
+    var(--rgb-color-1) 330deg,
     transparent 355deg 360deg
   );
   content: '';
@@ -70,8 +75,12 @@ body.rgb-edge::before {
 }
 
 @keyframes rgb-breathe {
-  0%, 100% { filter: drop-shadow(0 0 2px rgba(88, 166, 255, 0.25)) brightness(0.88); }
-  50% { filter: drop-shadow(0 0 7px rgba(164, 110, 255, 0.5)) brightness(1.22); }
+  0%, 100% {
+    filter: drop-shadow(0 0 2px color-mix(in srgb, var(--rgb-color-1) 28%, transparent)) brightness(0.9);
+  }
+  50% {
+    filter: drop-shadow(0 0 7px color-mix(in srgb, var(--rgb-color-2) 55%, transparent)) brightness(1.22);
+  }
 }
 
 .titlebar {
@@ -1190,7 +1199,7 @@ textarea {
 @media (prefers-reduced-motion: reduce) {
   body.rgb-edge::before {
     animation: none;
-    filter: drop-shadow(0 0 4px rgba(164, 110, 255, 0.32));
+    filter: drop-shadow(0 0 4px color-mix(in srgb, var(--rgb-color-2) 36%, transparent));
   }
 
   .theme-card,

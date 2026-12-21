@@ -10,9 +10,12 @@ const { logEvent, verifyChain } = require('../src/main/audit');
 test('maintains and verifies SHA-256 hash chain, and detects tampering', () => {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'aegis-audit-'));
   const auditPath = path.join(tmpDir, 'audit.jsonl');
+  fs.chmodSync(tmpDir, 0o755);
 
   logEvent('TEST_1', { msg: 'ok' }, auditPath);
   logEvent('TEST_2', { secret: 'AKIA1234567890ABCDEF' }, auditPath);
+  assert.equal(fs.statSync(tmpDir).mode & 0o777, 0o700);
+  assert.equal(fs.statSync(auditPath).mode & 0o777, 0o600);
 
   const validRes = verifyChain(auditPath);
   assert.equal(validRes.valid, true);

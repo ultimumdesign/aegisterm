@@ -26,7 +26,7 @@ function buildAppMenu(sendToRenderer) {
       label: 'Shell',
       submenu: [
         { label: 'New Tab', accelerator: 'CmdOrCtrl+T', click: () => sendToRenderer('menu:action', 'new-tab') },
-        { label: 'New Sandbox Tab', accelerator: 'CmdOrCtrl+Shift+N', click: () => sendToRenderer('menu:action', 'new-sandbox') },
+        { label: 'New Sanitized Environment Tab', accelerator: 'CmdOrCtrl+Shift+N', click: () => sendToRenderer('menu:action', 'new-sandbox') },
         { type: 'separator' },
         { label: 'Split Horizontally', accelerator: 'CmdOrCtrl+D', click: () => sendToRenderer('menu:action', 'split-h') },
         { label: 'Split Vertically', accelerator: 'CmdOrCtrl+Shift+D', click: () => sendToRenderer('menu:action', 'split-v') },

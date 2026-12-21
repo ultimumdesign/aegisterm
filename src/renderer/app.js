@@ -6,6 +6,8 @@ const WebLinksAddon = window.WebLinksAddon?.WebLinksAddon;
 const SearchAddon = window.SearchAddon?.SearchAddon;
 const WebglAddon = window.WebglAddon?.WebglAddon;
 const THEMES = window.AEGIS_THEMES;
+const InputTracker = window.AEGIS_INPUT_TRACKER;
+const { escapeHtml } = window.AEGIS_DOM_UTILS;
 
 let config = {};
 let tabs = [];
@@ -16,7 +18,7 @@ let broadcastMode = false;
 let zoomedPaneId = null;
 let pendingGuardedAction = null;
 
-const panesMap = new Map(); // paneId -> { id, tabId, term, fit, search, el, lineBuffer, sandbox }
+const panesMap = new Map(); // paneId -> { id, tabId, term, fit, search, el, input, sandbox }
 
 const SEC_QUICK_TOOLS = [
   {
@@ -52,17 +54,6 @@ const UTILITY_ICONS = {
   security: '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 2.5 16.5 5v4.3c0 4-2.7 6.5-6.5 8.2-3.8-1.7-6.5-4.2-6.5-8.2V5zM7.2 9.8l1.8 1.8 3.9-4" /></svg>',
   ssh: '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3.5 5.5h6v3h-6zm7.2 0h5.8v3h-5.8zm-7.2 6h5.8v3H3.5zm7 0h6v3h-6zM6.5 2.5v3m7 9v3" /></svg>'
 };
-
-function escapeHtml(value) {
-  return String(value ?? '').replace(/[&<>"']/g, char => ({
-    '&': '&amp;',
-    '<': '&lt;',
-    '>': '&gt;',
-    '"': '&quot;',
-    "'": '&#39;'
-  })[char]);
-}
-
 
 let toastTimer = null;
 function showToast(msg) {
@@ -100,7 +91,13 @@ function applyAesthetics(cfg) {
   root.style.setProperty('--border', theme.ui.border);
   root.style.setProperty('--text', theme.ui.text);
   root.style.setProperty('--muted', theme.ui.muted);
-  root.style.setProperty('--accent', cfg.customAccent || theme.ui.accent);
+  const accent = cfg.customAccent || theme.ui.accent;
+  root.style.setProperty('--accent', accent);
+  root.style.setProperty('--rgb-color-1', accent);
+  root.style.setProperty('--rgb-color-2', theme.term.magenta);
+  root.style.setProperty('--rgb-color-3', theme.term.blue);
+  root.style.setProperty('--rgb-color-4', theme.term.cyan);
+  root.style.setProperty('--rgb-color-5', theme.term.green);
   root.style.setProperty('--pane-pad', `${cfg.panePadding ?? 10}px`);
   applyRgbAesthetics(cfg);
 
@@ -144,6 +141,10 @@ async function init() {
   });
 
   window.aegis.pty.onExit(({ id }) => closePane(id));
+  window.aegis.pty.onExternalInput(({ id }) => {
+    const pane = panesMap.get(id);
+    if (pane) InputTracker.resetInputTracker(pane.input);
+  });
 
   wireUI();
   await createTab({ sandbox: false });
@@ -173,11 +174,53 @@ function sendToTargets(originPaneId, payload) {
   if (broadcastMode) {
     const tab = tabs.find(t => t.id === activeTabId);
     if (tab) {
-      for (const pid of tab.panes) window.aegis.pty.write(pid, payload);
+      for (const pid of tab.panes) {
+        const target = panesMap.get(pid);
+        if (target && pid !== originPaneId) {
+          if (payload === '\r' || payload === '\x03') InputTracker.resetInputTracker(target.input);
+          else InputTracker.markUnreliable(target.input);
+        }
+        window.aegis.pty.write(pid, payload);
+      }
       return;
     }
   }
   window.aegis.pty.write(originPaneId, payload);
+}
+
+function injectCommand(paneId, command) {
+  const pane = panesMap.get(paneId);
+  if (!pane) return;
+  InputTracker.consumeInput(pane.input, command);
+  window.aegis.pty.write(paneId, command);
+  pane.term.focus();
+}
+
+async function runCommandInPane(paneId, command) {
+  const pane = panesMap.get(paneId);
+  if (!pane || !command || pendingGuardedAction || pane.guardPending) return false;
+
+  if (config.commandGuard) {
+    pane.guardPending = true;
+    try {
+      const result = await window.aegis.security.evaluate(command, /[\r\n]/.test(command));
+      if (!panesMap.has(paneId)) return false;
+      if (result.risk !== 'SAFE') {
+        showGuardModal(paneId, command, result, 'execute', false);
+        return false;
+      }
+    } catch (error) {
+      pane.guardPending = false;
+      showToast(`Command check failed: ${error.message}`);
+      return false;
+    }
+  }
+
+  injectCommand(paneId, command);
+  InputTracker.consumeInput(pane.input, '\r');
+  window.aegis.pty.write(paneId, '\r');
+  pane.guardPending = false;
+  return true;
 }
 
 async function createPane(tab, { sandbox = false, startupCmd = '' } = {}) {
@@ -209,7 +252,17 @@ async function createPane(tab, { sandbox = false, startupCmd = '' } = {}) {
   if (WebLinksAddon) term.loadAddon(new WebLinksAddon());
   if (search) term.loadAddon(search);
 
-  const paneState = { id: paneId, tabId: tab.id, term, fit, search, el, lineBuffer: '', sandbox };
+  const paneState = {
+    id: paneId,
+    tabId: tab.id,
+    term,
+    fit,
+    search,
+    el,
+    input: InputTracker.createInputTracker(),
+    guardPending: false,
+    sandbox
+  };
   panesMap.set(paneId, paneState);
   tab.panes.push(paneId);
 
@@ -239,45 +292,75 @@ async function createPane(tab, { sandbox = false, startupCmd = '' } = {}) {
     id: paneId,
     cols: term.cols,
     rows: term.rows,
-    sandbox,
-    startupCmd
+    sandbox
   });
 
   if (sandbox) {
-    term.writeln('\x1b[32m[AegisTerm Sandbox]\x1b[0m Sensitive API/cloud env vars stripped for this session.');
+    term.writeln('\x1b[32m[AegisTerm Sanitized Environment]\x1b[0m Sensitive API/cloud env vars stripped; shell and network remain local-user access.');
   }
 
   term.onData(async (data) => {
+    if (pendingGuardedAction || paneState.guardPending) return;
+
     // 1. Multi-line / Paste-Jacking Guard (catches pasted payloads with hidden newlines or Trojan Unicode)
     if (config.commandGuard && data.length > 1 && (/[\r\n]/.test(data) || /[\u200B-\u200F\u202A-\u202E]/.test(data))) {
-      const res = await window.aegis.security.evaluate(data, true);
-      if (res.risk === 'CRITICAL' || res.risk === 'HIGH') {
-        showGuardModal(paneId, data, res, 'paste');
-        return;
-      }
-    }
-
-    // 2. Single-line Pre-Execution Command Guard
-    if (data === '\r') {
-      const cmd = paneState.lineBuffer.trim();
-      paneState.lineBuffer = '';
-      if (config.commandGuard && cmd) {
-        const res = await window.aegis.security.evaluate(cmd, false);
-        if (res.risk === 'CRITICAL' || res.risk === 'HIGH') {
-          showGuardModal(paneId, cmd, res, 'enter');
+      paneState.guardPending = true;
+      try {
+        const res = await window.aegis.security.evaluate(data, true);
+        if (!panesMap.has(paneId)) return;
+        if (res.risk !== 'SAFE') {
+          showGuardModal(paneId, data, res, 'paste', broadcastMode);
           return;
         }
+      } catch (error) {
+        paneState.guardPending = false;
+        showToast(`Paste check failed: ${error.message}`);
+        return;
+      }
+      paneState.guardPending = false;
+    }
+
+    const inputEvent = InputTracker.consumeInput(paneState.input, data);
+
+    // 2. Single-line Pre-Execution Command Guard
+    if (inputEvent.kind === 'enter') {
+      const cmd = inputEvent.command;
+      const tabHasOtherPanes = (tabs.find(t => t.id === activeTabId)?.panes.length || 0) > 1;
+      if (config.commandGuard && (!inputEvent.reliable || (broadcastMode && tabHasOtherPanes))) {
+        const finding = {
+          id: 'UNVERIFIED_TERMINAL_LINE',
+          severity: 'HIGH',
+          title: 'The terminal line changed outside reliable text input',
+          detail: 'History, completion, cursor editing, or broadcast input can produce a different shell command than the visible input buffer. Review before continuing.'
+        };
+        showGuardModal(
+          paneId,
+          cmd || '[Command from history, completion, cursor editing, or broadcast input]',
+          { risk: 'HIGH', findings: [finding] },
+          'enter',
+          broadcastMode
+        );
+        return;
+      }
+      if (config.commandGuard && cmd) {
+        paneState.guardPending = true;
+        try {
+          const res = await window.aegis.security.evaluate(cmd, false);
+          if (!panesMap.has(paneId)) return;
+          if (res.risk !== 'SAFE') {
+            showGuardModal(paneId, cmd, res, 'enter', broadcastMode);
+            return;
+          }
+        } catch (error) {
+          window.aegis.pty.write(paneId, '\x03');
+          paneState.guardPending = false;
+          showToast(`Command check failed: ${error.message}`);
+          return;
+        }
+        paneState.guardPending = false;
       }
       sendToTargets(paneId, data);
       return;
-    }
-
-    if (data === '\x7f') {
-      paneState.lineBuffer = paneState.lineBuffer.slice(0, -1);
-    } else if (data === '\x03' || data === '\x15') {
-      paneState.lineBuffer = '';
-    } else if (!data.startsWith('\x1b')) {
-      paneState.lineBuffer += data;
     }
 
     sendToTargets(paneId, data);
@@ -286,13 +369,14 @@ async function createPane(tab, { sandbox = false, startupCmd = '' } = {}) {
   term.onResize(({ cols, rows }) => window.aegis.pty.resize(paneId, cols, rows));
 
   focusPane(paneId);
+  if (startupCmd) await runCommandInPane(paneId, startupCmd);
   return paneId;
 }
 
 async function createTab({ sandbox = false, title = '', startupCmd = '' } = {}) {
   const tab = {
     id: uid('tab'),
-    title: title || (sandbox ? 'Sandbox zsh' : `zsh ${tabs.length + 1}`),
+    title: title || (sandbox ? 'Sanitized zsh' : `zsh ${tabs.length + 1}`),
     sandbox,
     direction: 'row',
     attention: false,
@@ -318,6 +402,10 @@ function focusPane(paneId) {
 function closePane(paneId) {
   const p = panesMap.get(paneId);
   if (!p) return;
+  if (pendingGuardedAction?.paneId === paneId) {
+    pendingGuardedAction = null;
+    document.getElementById('modal-guard').classList.add('hidden');
+  }
   if (zoomedPaneId === paneId) zoomedPaneId = null;
   window.aegis.pty.kill(paneId);
   p.term.dispose();
@@ -345,7 +433,7 @@ function renderTabs() {
   for (const tab of tabs) {
     const el = document.createElement('div');
     el.className = `tab ${tab.id === activeTabId ? 'active' : ''} ${tab.sandbox ? 'sandbox' : ''} ${tab.attention ? 'attention' : ''}`;
-    el.innerHTML = `<span>${tab.title}</span><span class="tab-close">✕</span>`;
+    el.innerHTML = `<span>${escapeHtml(tab.title)}</span><span class="tab-close">✕</span>`;
     el.addEventListener('click', (e) => {
       if (e.target.classList.contains('tab-close')) {
         [...tab.panes].forEach(closePane);
@@ -382,13 +470,15 @@ function renderActiveTab() {
   }
 }
 
-function showGuardModal(paneId, command, evalResult, kind = 'enter') {
-  pendingGuardedAction = { paneId, command, kind };
+function showGuardModal(paneId, command, evalResult, kind = 'enter', broadcast = false) {
+  pendingGuardedAction = { paneId, command, kind, broadcast };
+  const pane = panesMap.get(paneId);
+  if (pane) pane.guardPending = true;
   document.getElementById('guard-command').textContent = command;
   document.getElementById('guard-findings').innerHTML = evalResult.findings.map(f => `
     <div class="finding-item">
-      <strong>[${f.severity}] ${f.title}</strong>
-      <div>${f.detail}</div>
+      <strong>[${escapeHtml(f.severity)}] ${escapeHtml(f.title)}</strong>
+      <div>${escapeHtml(f.detail)}</div>
     </div>
   `).join('');
   document.getElementById('modal-guard').classList.remove('hidden');
@@ -493,7 +583,7 @@ function wireUI() {
         <span class="utility-card-copy">
           <strong>${escapeHtml(pr.name)}</strong>
           <code>${escapeHtml(pr.command || 'Default login shell')}</code>
-          <span class="utility-card-meta">${pr.sandbox ? 'Isolated environment' : 'Local session'}</span>
+          <span class="utility-card-meta">${pr.sandbox ? 'Sanitized environment' : 'Local session'}</span>
         </span>
         <span class="utility-card-arrow" aria-hidden="true">↗</span>
       </button>
@@ -530,8 +620,7 @@ function wireUI() {
     document.querySelectorAll('.snippet-btn').forEach(btn => {
       btn.onclick = () => {
         const sn = config.snippets[Number(btn.dataset.idx)];
-        if (activePaneId) window.aegis.pty.write(activePaneId, sn.cmd);
-        panesMap.get(activePaneId)?.term.focus();
+        if (activePaneId) injectCommand(activePaneId, sn.cmd);
       };
     });
   };
@@ -544,16 +633,37 @@ function wireUI() {
 
   // Guard Modal
   document.getElementById('btn-guard-cancel').onclick = () => {
-    if (pendingGuardedAction && pendingGuardedAction.kind === 'enter') {
-      window.aegis.pty.write(pendingGuardedAction.paneId, '\x03');
+    if (pendingGuardedAction?.kind === 'enter') {
+      if (pendingGuardedAction.broadcast) sendToTargets(pendingGuardedAction.paneId, '\x03');
+      else window.aegis.pty.write(pendingGuardedAction.paneId, '\x03');
+      panesMap.get(pendingGuardedAction.paneId)?.input &&
+        InputTracker.consumeInput(panesMap.get(pendingGuardedAction.paneId).input, '\x03');
     }
+    const pane = panesMap.get(pendingGuardedAction?.paneId);
+    if (pane) pane.guardPending = false;
     pendingGuardedAction = null;
     document.getElementById('modal-guard').classList.add('hidden');
   };
   document.getElementById('btn-guard-proceed').onclick = () => {
     if (pendingGuardedAction) {
-      const payload = pendingGuardedAction.kind === 'paste' ? pendingGuardedAction.command : '\r';
-      sendToTargets(pendingGuardedAction.paneId, payload);
+      const payload = pendingGuardedAction.kind === 'paste'
+        ? pendingGuardedAction.command
+        : pendingGuardedAction.kind === 'execute'
+          ? `${pendingGuardedAction.command}\r`
+          : '\r';
+      if (pendingGuardedAction.broadcast) {
+        sendToTargets(pendingGuardedAction.paneId, payload);
+      } else {
+        window.aegis.pty.write(pendingGuardedAction.paneId, payload);
+      }
+      const pane = panesMap.get(pendingGuardedAction.paneId);
+      if (pane) {
+        if (pendingGuardedAction.kind === 'paste' || pendingGuardedAction.kind === 'execute') {
+          InputTracker.resetInputTracker(pane.input);
+        }
+        else InputTracker.consumeInput(pane.input, '\r');
+        pane.guardPending = false;
+      }
       pendingGuardedAction = null;
     }
     document.getElementById('modal-guard').classList.add('hidden');
@@ -581,8 +691,8 @@ function wireUI() {
         <span class="risk-pill risk-${r.security.risk}">Risk: ${r.security.risk}</span>
         ${r.redactedCount ? `<span class="status-badge ok">${r.redactedCount} secret(s) redacted</span>` : ''}
         <pre class="code-block" id="ai-gen-cmd"></pre>
-        <p>${r.explanation || ''}</p>
-        ${r.precautions ? `<p><small>${r.precautions}</small></p>` : ''}
+        <p>${escapeHtml(r.explanation || '')}</p>
+        ${r.precautions ? `<p><small>${escapeHtml(r.precautions)}</small></p>` : ''}
         <div class="modal-actions">
           <button id="btn-insert-cmd" class="btn-secondary">Insert</button>
           <button id="btn-exec-cmd" class="btn-primary">Run Command</button>
@@ -590,23 +700,17 @@ function wireUI() {
       `;
       document.getElementById('ai-gen-cmd').textContent = r.command || '';
       document.getElementById('btn-insert-cmd').onclick = () => {
-        if (activePaneId && r.command) window.aegis.pty.write(activePaneId, r.command);
+        if (activePaneId && r.command) injectCommand(activePaneId, r.command);
         document.getElementById('modal-palette').classList.add('hidden');
       };
-      document.getElementById('btn-exec-cmd').onclick = () => {
+      document.getElementById('btn-exec-cmd').onclick = async () => {
         if (activePaneId && r.command) {
-          if (config.commandGuard && (r.security.risk === 'HIGH' || r.security.risk === 'CRITICAL')) {
-            document.getElementById('modal-palette').classList.add('hidden');
-            window.aegis.pty.write(activePaneId, r.command);
-            showGuardModal(activePaneId, r.command, r.security, 'enter');
-          } else {
-            window.aegis.pty.write(activePaneId, r.command + '\r');
-            document.getElementById('modal-palette').classList.add('hidden');
-          }
+          document.getElementById('modal-palette').classList.add('hidden');
+          await runCommandInPane(activePaneId, r.command);
         }
       };
     } catch (err) {
-      resEl.innerHTML = `<div class="finding-item">${err.message}</div>`;
+      resEl.innerHTML = `<div class="finding-item">${escapeHtml(err.message)}</div>`;
     }
   };
 
@@ -621,10 +725,10 @@ function wireUI() {
       });
       openDrawer(
         'AI Diagnostics (Sanitized)',
-        `<p class="status-badge ok">Redacted ${r.redactedCount} secret(s) before query</p><pre class="code-block">${r.text.replace(/</g, '&lt;')}</pre>`
+        `<p class="status-badge ok">Redacted ${r.redactedCount} secret(s) before query</p><pre class="code-block">${escapeHtml(r.text)}</pre>`
       );
     } catch (err) {
-      openDrawer('AI Diagnostics', `<div class="finding-item">${err.message}</div>`);
+      openDrawer('AI Diagnostics', `<div class="finding-item">${escapeHtml(err.message)}</div>`);
     }
   };
 
@@ -647,9 +751,9 @@ function wireUI() {
       <div class="utility-list">${html}</div>
     `);
     document.querySelectorAll('.sec-op-btn').forEach(btn => {
-      btn.onclick = () => {
+      btn.onclick = async () => {
         const tool = SEC_QUICK_TOOLS[Number(btn.dataset.idx)];
-        if (activePaneId) window.aegis.pty.write(activePaneId, tool.cmd + '\r');
+        if (activePaneId) await runCommandInPane(activePaneId, tool.cmd);
       };
     });
   };
@@ -799,7 +903,12 @@ function wireUI() {
     document.getElementById('cfg-custom-guard').value = (config.customGuardRules || []).join('\n');
     document.getElementById('cfg-mcp-allowlist').value = (config.mcpAllowlist || []).join('\n');
 
-    document.getElementById('ollama-models-list').innerHTML = models.map(m => `<option value="${m}"></option>`).join('');
+    const modelList = document.getElementById('ollama-models-list');
+    modelList.replaceChildren(...models.map(model => {
+      const option = document.createElement('option');
+      option.value = model;
+      return option;
+    }));
 
     const tokenBox = document.getElementById('mcp-token-box');
     if (mcp.enabled) {
@@ -843,9 +952,18 @@ function wireUI() {
       customGuardRules: document.getElementById('cfg-custom-guard').value.split('\n').map(s => s.trim()).filter(Boolean),
       mcpAllowlist: document.getElementById('cfg-mcp-allowlist').value.split('\n').map(s => s.trim()).filter(Boolean)
     };
-    config = await window.aegis.config.set(next);
+    try {
+      config = await window.aegis.config.set(next);
+    } catch (error) {
+      showToast(`Settings not saved: ${error.message}`);
+      return;
+    }
     applyAesthetics(config);
-    await window.aegis.mcp.toggle(document.getElementById('cfg-mcp').checked);
+    const mcpResult = await window.aegis.mcp.toggle(document.getElementById('cfg-mcp').checked);
+    if (!mcpResult.ok) {
+      showToast(`MCP could not start: ${mcpResult.error}`);
+      return;
+    }
     updateStatusBar();
     document.getElementById('modal-settings').classList.add('hidden');
   };
@@ -858,6 +976,8 @@ function wireUI() {
       applyAesthetics(config);
       updateStatusBar();
       document.getElementById('modal-settings').classList.add('hidden');
+    } else if (res.error) {
+      showToast(`Import failed: ${res.error}`);
     }
   };
 
@@ -961,7 +1081,11 @@ function wireUI() {
       config.fontSize = 13;
       applyAesthetics(config);
     } else if (e.key === 'Escape') {
-      document.querySelectorAll('.modal').forEach(m => m.classList.add('hidden'));
+      if (pendingGuardedAction && !document.getElementById('modal-guard').classList.contains('hidden')) {
+        document.getElementById('btn-guard-cancel').click();
+      } else {
+        document.querySelectorAll('.modal').forEach(m => m.classList.add('hidden'));
+      }
     }
   });
 }

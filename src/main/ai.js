@@ -13,13 +13,24 @@ Rules:
 function isLocalUrl(urlStr) {
   try {
     const u = new URL(urlStr);
-    return ['localhost', '127.0.0.1', '::1'].includes(u.hostname);
+    const hostname = u.hostname.replace(/^\[|\]$/g, '');
+    return ['http:', 'https:'].includes(u.protocol) && ['localhost', '127.0.0.1', '::1'].includes(hostname);
   } catch {
     return false;
   }
 }
 
-async function listOllamaModels(baseUrl = 'http://127.0.0.1:11434') {
+async function fetchAI(url, options) {
+  try {
+    return await fetch(url, { ...options, signal: AbortSignal.timeout(120000) });
+  } catch (error) {
+    if (error.name === 'TimeoutError') throw new Error('AI provider timed out after 120 seconds.');
+    throw error;
+  }
+}
+
+async function listOllamaModels(baseUrl = 'http://127.0.0.1:11434', { allowRemote = true } = {}) {
+  if (!allowRemote && !isLocalUrl(baseUrl)) return [];
   try {
     const res = await fetch(`${baseUrl.replace(/\/$/, '')}/api/tags`, { signal: AbortSignal.timeout(2500) });
     if (!res.ok) return [];
@@ -60,7 +71,7 @@ async function queryAI({ mode, prompt, terminalContext, config }) {
   let rawText = '';
 
   if (provider === 'ollama') {
-    const res = await fetch(endpoint, {
+    const res = await fetchAI(endpoint, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -77,7 +88,7 @@ async function queryAI({ mode, prompt, terminalContext, config }) {
     rawText = data?.message?.content || '';
   } else if (provider === 'openai') {
     if (!config.apiKey) throw new Error('API key required for OpenAI-compatible provider.');
-    const res = await fetch(endpoint, {
+    const res = await fetchAI(endpoint, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -97,7 +108,7 @@ async function queryAI({ mode, prompt, terminalContext, config }) {
     rawText = data?.choices?.[0]?.message?.content || '';
   } else if (provider === 'anthropic') {
     if (!config.apiKey) throw new Error('API key required for Anthropic.');
-    const res = await fetch(endpoint, {
+    const res = await fetchAI(endpoint, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -131,4 +142,4 @@ async function queryAI({ mode, prompt, terminalContext, config }) {
   return { mode: 'chat', text: rawText, redactedCount };
 }
 
-module.exports = { listOllamaModels, queryAI };
+module.exports = { isLocalUrl, listOllamaModels, queryAI };

@@ -9,8 +9,8 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-3fb950?style=for-the-badge&logo=open-source-initiative&logoColor=white)](LICENSE)
 
 [![Platform](https://img.shields.io/badge/macOS-Apple%20Silicon%20%7C%20Intel-000000?style=flat-square&logo=apple&logoColor=white)](#quick-start-macos)
-[![Electron](https://img.shields.io/badge/Electron-33-47848F?style=flat-square&logo=electron&logoColor=white)](package.json)
-[![Node.js](https://img.shields.io/badge/Node.js-20%2B-339933?style=flat-square&logo=node.js&logoColor=white)](package.json)
+[![Electron](https://img.shields.io/badge/Electron-42-47848F?style=flat-square&logo=electron&logoColor=white)](package.json)
+[![Node.js](https://img.shields.io/badge/Node.js-22.12%2B-339933?style=flat-square&logo=node.js&logoColor=white)](package.json)
 [![Tests](https://img.shields.io/badge/Tests-node%3Atest%20Security%20%26%20Audit-3fb950?style=flat-square&logo=checkmarx&logoColor=white)](tests/)
 [![Security](https://img.shields.io/badge/Security-Hardened%20Runtime%20%2B%20Sandbox-f85149?style=flat-square&logo=shield&logoColor=white)](docs/SECURITY_ARCHITECTURE.md)
 [![AI](https://img.shields.io/badge/AI-Air--Gapped%20Ollama%20%7C%20BYOK-bc8cff?style=flat-square&logo=ollama&logoColor=white)](docs/SECURITY_ARCHITECTURE.md)
@@ -43,7 +43,7 @@ AegisTerm closes that gap without forcing you into a mandatory cloud account or 
 
 | Category | Capabilities |
 | --- | --- |
-| **Security & DevSecOps** | Pre-Execution Command Guard, Paste-Jacking & Trojan-Unicode blocker, real-time secret scanner & zero-trust redactor, Air-Gap Local-Only AI lock, one-click Sandbox tabs (stripped secret env vars), SHA-256 tamper-evident audit log (`~/.aegisterm/audit.jsonl`), SecOps Quick-Audit drawer, one-click clipboard wipe. |
+| **Security & DevSecOps** | Pre-Execution Command Guard, Paste-Jacking & Trojan-Unicode blocker, real-time secret scanner & zero-trust redactor, Air-Gap Local-Only AI lock, one-click Sanitized Environment tabs (stripped secret env vars), SHA-256 tamper-evident audit log (`~/.aegisterm/audit.jsonl`), SecOps Quick-Audit drawer, one-click clipboard wipe. |
 | **Developer Ergonomics** | Horizontal (`⌘D`) & Vertical (`⌘⇧D`) splits, Pane Zoom (`⌘⇧Enter`), Broadcast Input (`⌘⇧I`) with safety banner, Regex/Case Scrollback Search (`⌘F`), Quick-Drop global macOS hotkey (`Option+Space`), Saved Profiles & Snippets (`⌘⇧P`), Dynamic OSC tab titles, Background attention badges, Copy-on-Select, WebGL rendering. |
 | **AI & Future-Ready** | `⌘K` AI Command Palette with automatic risk scoring, one-click sanitized error diagnostics, Ollama auto-discovery + OpenAI-compatible (NanoGPT/OpenRouter/OpenAI) & Anthropic BYOK, opt-in `127.0.0.1` MCP Agent Bridge with per-session 256-bit Bearer token & strict allowlist. |
 | **Aesthetic Studio** | 7 built-in themes with live swatch picker, macOS vibrancy & opacity slider, custom accent override, configurable animated RGB edge trace, JetBrains Mono / Fira Code / Cascadia Code / SF Mono font stack, line-height & cursor controls, Git-friendly dotfiles JSON import/export (strips API keys automatically). |
@@ -52,17 +52,17 @@ AegisTerm closes that gap without forcing you into a mandatory cloud account or 
 
 ### Optional RGB Edge Trace
 
-Add a subtle moving accent—or turn it all the way up—without putting work on the terminal renderer. The effect is a click-through CSS overlay, is off by default, and respects macOS reduced-motion preferences.
+Add a subtle moving accent—or turn it all the way up—without putting work on the terminal renderer. The trace pulses through the active theme’s accent, blue, cyan, magenta, and green values (including a custom accent override), is off by default, and respects macOS reduced-motion preferences.
 
 <p align="center">
   <img src="docs/assets/aegisterm-rgb-edge.gif" alt="AegisTerm RGB edge trace cycling through subtle, balanced, and vivid speed and glow settings" width="680" />
 </p>
 
-In **Preferences → Appearance**, configure the trace speed from **2–12 seconds** and glow intensity from **20–100%**. The animation above cycles through subtle, balanced, and vivid combinations using the same controls available in the app.
+In **Preferences → Appearance**, configure the trace speed from **2–12 seconds** and glow intensity from **20–100%**. The animation above is captured from the real AegisTerm renderer and cycles through Obsidian, Tokyo Night, and Cyber Synth with subtle, balanced, and vivid edge settings.
 
 ## Quick Start (macOS)
 
-Requires **Node.js 20+** and **Xcode Command Line Tools** (`xcode-select --install`).
+Requires **Node.js 22.12+** and **Xcode Command Line Tools** (`xcode-select --install`).
 
 ```bash
 unzip aegis-term-macos-v3-prod.zip

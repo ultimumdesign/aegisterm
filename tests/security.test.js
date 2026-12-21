@@ -2,7 +2,13 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { evaluateCommand, detectSecrets, redactSecrets, buildSanitizedEnv } = require('../src/main/security');
+const {
+  evaluateCommand,
+  detectNewSecrets,
+  detectSecrets,
+  redactSecrets,
+  buildSanitizedEnv
+} = require('../src/main/security');
 
 test('blocks destructive rm -rf /', () => {
   const res = evaluateCommand('rm -rf /');
@@ -49,4 +55,24 @@ test('strips sensitive env vars in sandbox mode', () => {
   assert.equal(env.AWS_SECRET_ACCESS_KEY, undefined);
   assert.equal(env.OPENAI_API_KEY, undefined);
   assert.equal(env.AEGISTERM_SANDBOX, '1');
+});
+
+test('detects a secret completed across PTY chunks', () => {
+  const token = 'ghp_1234567890abcdefghijklmnopqrstuvwxyz';
+  const midpoint = 18;
+  assert.deepEqual(detectNewSecrets(token.slice(0, midpoint), token.slice(midpoint)), [
+    { name: 'GitHub Token' }
+  ]);
+});
+
+test('does not report an old secret again from the overlap window', () => {
+  const token = 'ghp_1234567890abcdefghijklmnopqrstuvwxyz';
+  assert.deepEqual(detectNewSecrets(token, '\nnew output'), []);
+});
+
+test('detects a private key completed after a multi-kilobyte overlap', () => {
+  const key = `-----BEGIN PRIVATE KEY-----\n${'A'.repeat(2400)}\n-----END PRIVATE KEY-----`;
+  assert.deepEqual(detectNewSecrets(key.slice(0, -30), key.slice(-30)), [
+    { name: 'Private Key Block' }
+  ]);
 });

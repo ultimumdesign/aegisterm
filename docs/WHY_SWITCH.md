@@ -18,7 +18,7 @@ Choosing a macOS terminal in 2026 usually forces an uncomfortable trade-off:
 | **Air-Gap Local-Only AI Lock (Ollama default)** | **Built-in (ON)** | No | No | Manual | No | No |
 | **Zero-Trust Local MCP Bridge (Allowlisted)** | **Built-in** | No | Cloud-centric | No | No | No |
 | **Tamper-Evident SHA-256 Audit Log** | **Built-in** | No | Enterprise only | No | No | No |
-| **Sanitized Sandbox Tabs (Stripped Env Secrets)** | **One-Click** | Manual | Manual | Manual | Manual | Manual |
+| **Sanitized Environment Tabs (Stripped Env Secrets)** | **One-Click** | Manual | Manual | Manual | Manual | Manual |
 | **Splits, Zoom, Search & Broadcast Input** | **Built-in** | Splits/QuickTerm | Splits/Blocks | Built-in | Built-in | Basic |
 | **Visual Theme Studio + Dotfiles JSON Export** | **Both GUI & JSON** | Text file only | GUI | GUI (hard to diff) | Lua file | GUI |
 | **Price & Account Requirement** | **Free / MIT / No Account** | Free / MIT | Free + Paid tiers | Free / GPL | Free / MIT | Free |

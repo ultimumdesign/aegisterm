@@ -12,12 +12,13 @@ AegisTerm is engineered with defense-in-depth across four layers:
 Before keystrokes execute in `zsh`:
 * **Command inspection** catches destructive operations (`rm -rf /`, `curl | sh`, `dd of=/dev/`, `chmod 777`, privileged Docker flags, `git push --force` to `main`, `--dangerously-skip-permissions`, and inline secrets).
 * **Paste-jacking protection** inspects multi-character payloads for embedded newlines and invisible bidirectional/zero-width Unicode characters (`U+200B`–`U+200F`, `U+202A`–`U+202E`, `U+2066`–`U+2069`) used in Trojan Source attacks.
+* Multi-line continuations are evaluated as one complete shell command. History, completion, cursor edits, and broadcast input are treated as unverified until reviewed instead of trusting a partial input buffer.
 
 ### 3. Zero-Trust AI Pipeline & Secret Hygiene
 * Every prompt and terminal context buffer passes through `redactSecrets()` *before* any HTTP request is constructed.
 * **Air-Gap Mode** (enabled by default) validates the parsed endpoint hostname against `localhost`, `127.0.0.1`, and `::1`, hard-blocking accidental cloud egress.
-* **Sandbox Tabs** strip sensitive environment variable prefixes (`AWS_*`, `OPENAI_*`, `ANTHROPIC_*`, `GITHUB_TOKEN`, `STRIPE_*`, etc.) before spawning `zsh`.
+* **Sanitized Environment Tabs** strip sensitive environment variable prefixes (`AWS_*`, `OPENAI_*`, `ANTHROPIC_*`, `GITHUB_TOKEN`, `STRIPE_*`, etc.) before spawning `zsh`. They are not an OS sandbox; true isolation is provided by the explicit Docker profile.
 
 ### 4. Tamper-Evident Audit Chain & Local MCP Bridge
-* Events are written to `~/.aegisterm/audit.jsonl` (mode `0600`) with each record linked via `SHA-256(entry + prevHash)`. Any manual edit or deletion breaks verification in the **Audit** drawer.
-* The opt-in **MCP Bridge** binds strictly to `127.0.0.1:43117`, requires a fresh per-session 256-bit Bearer token, redacts all terminal output, and restricts execution to a tight read-only allowlist.
+* Events are written to `~/.aegisterm/audit.jsonl` (mode `0600`) with each record linked via `SHA-256(entry + prevHash)`. Editing a record or removing an interior record breaks verification in the **Audit** drawer. Like any local-only ledger, total deletion requires an external trust anchor to detect.
+* The opt-in **MCP Bridge** binds strictly to `127.0.0.1:43117`, requires a fresh per-session 256-bit Bearer token, redacts all terminal output, rejects shell chaining/substitution, and restricts execution to full-match allowlisted commands.

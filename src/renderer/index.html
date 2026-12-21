@@ -22,7 +22,7 @@
     </div>
 
     <div class="titlebar-right">
-      <button id="btn-new-sandbox" class="pill-btn sandbox-pill" title="New Sanitized Env Tab">Sandbox</button>
+      <button id="btn-new-sandbox" class="pill-btn sandbox-pill" title="New Sanitized Environment Tab">Sanitized</button>
       <button id="btn-split-h" class="pill-btn" title="Split Right (⌘D)">◫</button>
       <button id="btn-split-v" class="pill-btn" title="Split Down (⌘⇧D)">⬓</button>
       <button id="btn-zoom" class="pill-btn" title="Zoom Active Pane (⌘⇧Enter)">⤢</button>
@@ -201,7 +201,7 @@
           </label>
           <label class="checkbox-row">
             <input id="cfg-rgb-pulse" type="checkbox" />
-            <span>Animated RGB edge trace</span>
+            <span>Animated edge trace using theme colors</span>
           </label>
           <div class="form-two-col rgb-controls">
             <label>
@@ -307,6 +307,8 @@
   <script src="../../node_modules/@xterm/addon-search/lib/addon-search.js"></script>
   <script src="../../node_modules/@xterm/addon-webgl/lib/addon-webgl.js"></script>
   <script src="themes.js"></script>
+  <script src="dom-utils.js"></script>
+  <script src="input-tracker.js"></script>
   <script src="app.js"></script>
   <div id="toast" class="toast"></div>
 </body>
