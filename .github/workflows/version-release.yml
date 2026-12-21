@@ -36,7 +36,8 @@ jobs:
       - run: npm test
       - run: npm run audit:sec
       - run: npm run audit:tooling
-      - name: Verify Apple release credentials
+      - name: Select release signing mode
+        id: signing
         env:
           CSC_LINK: ${{ secrets.CSC_LINK }}
           CSC_KEY_PASSWORD: ${{ secrets.CSC_KEY_PASSWORD }}
@@ -44,11 +45,16 @@ jobs:
           APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
         run: |
-          test -n "$CSC_LINK" || { echo "Missing required release secret: CSC_LINK" >&2; exit 1; }
-          test -n "$CSC_KEY_PASSWORD" || { echo "Missing required release secret: CSC_KEY_PASSWORD" >&2; exit 1; }
-          test -n "$APPLE_ID" || { echo "Missing required release secret: APPLE_ID" >&2; exit 1; }
-          test -n "$APPLE_APP_SPECIFIC_PASSWORD" || { echo "Missing required release secret: APPLE_APP_SPECIFIC_PASSWORD" >&2; exit 1; }
-          test -n "$APPLE_TEAM_ID" || { echo "Missing required release secret: APPLE_TEAM_ID" >&2; exit 1; }
+          if [ -n "$CSC_LINK" ] && [ -n "$CSC_KEY_PASSWORD" ] && [ -n "$APPLE_ID" ] && [ -n "$APPLE_APP_SPECIFIC_PASSWORD" ] && [ -n "$APPLE_TEAM_ID" ]; then
+            echo "mode=signed" >> "$GITHUB_OUTPUT"
+            echo "Release mode: signed and notarized." >> "$GITHUB_STEP_SUMMARY"
+          elif [ -z "$CSC_LINK" ] && [ -z "$CSC_KEY_PASSWORD" ] && [ -z "$APPLE_ID" ] && [ -z "$APPLE_APP_SPECIFIC_PASSWORD" ] && [ -z "$APPLE_TEAM_ID" ]; then
+            echo "mode=unsigned" >> "$GITHUB_OUTPUT"
+            echo "⚠️ Release mode: unsigned GitHub assets. Add the Apple signing secrets before distributing broadly." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "Apple signing configuration is incomplete. Provide all five Apple secrets or none." >&2
+            exit 1
+          fi
       - name: Increment version and create tag
         run: |
           if [ "$GITHUB_REF_NAME" != "main" ]; then
@@ -89,6 +95,17 @@ jobs:
           APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
         run: |
+          if [ "${{ steps.signing.outputs.mode }}" = "unsigned" ]; then
+            unset CSC_LINK CSC_KEY_PASSWORD
+            export CSC_IDENTITY_AUTO_DISCOVERY=false
+          fi
           export GITHUB_REF="refs/tags/$RELEASE_TAG"
           export GITHUB_REF_NAME="$RELEASE_TAG"
           npm run dist:mac:publish
+      - name: Validate signed app bundles
+        if: steps.signing.outputs.mode == 'signed'
+        run: |
+          for app in dist/mac*/AegisTerm.app; do
+            codesign --verify --deep --strict --verbose=2 "$app"
+            spctl --assess --type execute --verbose=4 "$app"
+          done

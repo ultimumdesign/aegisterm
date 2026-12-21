@@ -93,6 +93,8 @@ Releases are made from one GitHub Actions workflow. Open **Actions → Version &
 
 When unsure, use **patch**. The workflow updates the manifests, commits and tags the version, tests, builds, and publishes the release for you.
 
+Official Apple credentials are optional for GitHub assets. When all signing and notarization secrets are configured, releases are signed and notarized. When none are configured, the workflow still publishes unsigned DMG/ZIP assets and clearly marks that mode in the workflow summary; partially configured credentials fail the job.
+
 ---
 
 ## Keyboard Reference
