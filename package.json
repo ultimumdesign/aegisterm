@@ -1,6 +1,6 @@
 {
   "name": "aegisterm",
-  "version": "3.0.0",
+  "version": "3.0.1",
   "description": "Production-grade, security-first, AI-native macOS terminal emulator",
   "author": "Ultimum Design",
   "main": "src/main/main.js",
