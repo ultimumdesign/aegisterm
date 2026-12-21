@@ -1,0 +1,264 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta http-equiv="Content-Security-Policy"
+        content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self' data:;" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AegisTerm v3</title>
+  <link rel="stylesheet" href="../../node_modules/@xterm/xterm/css/xterm.css" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header class="titlebar">
+    <div class="titlebar-left">
+      <div class="traffic-spacer"></div>
+      <div class="brand">
+        <span class="brand-dot"></span>
+        <span>AegisTerm</span>
+      </div>
+      <div id="tabs" class="tabs"></div>
+      <button id="btn-new-tab" class="icon-btn" title="New Tab (⌘T)">+</button>
+      <button id="btn-new-sandbox" class="pill-btn sandbox-pill" title="New Sanitized Env Tab">Sandbox</button>
+    </div>
+
+    <div class="titlebar-right">
+      <button id="btn-split-h" class="pill-btn" title="Split Right (⌘D)">◫</button>
+      <button id="btn-split-v" class="pill-btn" title="Split Down (⌘⇧D)">⬓</button>
+      <button id="btn-zoom" class="pill-btn" title="Zoom Active Pane (⌘⇧Enter)">⤢</button>
+      <button id="btn-broadcast" class="pill-btn" title="Broadcast Input to All Panes (⌘⇧I)">📡</button>
+      <button id="btn-search" class="pill-btn" title="Search Scrollback (⌘F)">🔍</button>
+      <button id="btn-ssh" class="pill-btn" title="SSH Bookmarks (⌘⇧S)">SSH</button>
+      <button id="btn-snippets" class="pill-btn" title="Snippets & Profiles (⌘⇧P)">Snippets</button>
+      <button id="btn-ai-palette" class="pill-btn accent-pill" title="AI Command Palette (⌘K)">⌘K AI</button>
+      <button id="btn-sec-tools" class="pill-btn" title="SecOps Quick-Audit">SecOps</button>
+      <button id="btn-audit" class="pill-btn" title="Tamper-Evident Audit Log">Audit</button>
+      <button id="btn-settings" class="pill-btn" title="Appearance, AI & Security Settings (⌘,)">⚙</button>
+    </div>
+  </header>
+
+  <!-- Floating Scrollback Search Bar (⌘F) -->
+  <div id="search-bar" class="search-bar hidden">
+    <input id="search-input" type="text" placeholder="Search scrollback..." />
+    <label class="search-opt"><input id="search-regex" type="checkbox" /> .*</label>
+    <label class="search-opt"><input id="search-case" type="checkbox" /> Aa</label>
+    <button id="btn-search-prev" class="icon-btn" title="Previous">↑</button>
+    <button id="btn-search-next" class="icon-btn" title="Next">↓</button>
+    <button id="btn-search-close" class="icon-btn">✕</button>
+  </div>
+
+  <!-- Broadcast Banner -->
+  <div id="broadcast-banner" class="broadcast-banner hidden">
+    ⚠ BROADCAST INPUT ACTIVE — Keystrokes are being sent to ALL panes in this tab (Press ⌘⇧I to disable)
+  </div>
+
+  <main class="workspace">
+    <section id="panes-container" class="panes-container dir-row"></section>
+
+    <aside id="side-drawer" class="side-drawer hidden">
+      <div class="drawer-header">
+        <span id="drawer-title">Drawer</span>
+        <button id="btn-close-drawer" class="icon-btn">✕</button>
+      </div>
+      <div id="drawer-body" class="drawer-body"></div>
+    </aside>
+  </main>
+
+  <footer class="statusbar">
+    <div class="status-group">
+      <span id="badge-guard" class="status-badge ok">Guard: ON</span>
+      <span id="badge-airgap" class="status-badge ok">Air-Gap: LOCAL</span>
+      <span id="badge-secrets" class="status-badge">Secrets: 0</span>
+      <span id="badge-mcp" class="status-badge">MCP: OFF</span>
+      <span id="badge-theme" class="status-badge">Theme: Obsidian Glass</span>
+    </div>
+    <div class="status-group">
+      <button id="btn-diagnose" class="status-action">Diagnose Output</button>
+      <button id="btn-wipe-clip" class="status-action">Wipe Clipboard</button>
+    </div>
+  </footer>
+
+  <!-- ⌘K AI Command Palette Modal -->
+  <div id="modal-palette" class="modal hidden">
+    <div class="modal-card">
+      <div class="modal-header">
+        <span>⌘K AI Command Generator (Zero-Trust Sanitized)</span>
+        <button class="icon-btn close-modal">✕</button>
+      </div>
+      <div class="modal-body">
+        <input id="palette-input" type="text" placeholder="Describe what you want to do (e.g., find listening TCP ports)..." />
+        <div class="modal-actions">
+          <button id="btn-palette-run" class="btn-primary">Generate Audited Command</button>
+        </div>
+        <div id="palette-result" class="palette-result hidden"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Pre-Execution Command Guard Modal -->
+  <div id="modal-guard" class="modal hidden">
+    <div class="modal-card guard-card">
+      <div class="modal-header">
+        <span id="guard-title">⚠ Security Guard Intercepted Command</span>
+      </div>
+      <div class="modal-body">
+        <pre id="guard-command" class="code-block"></pre>
+        <div id="guard-findings"></div>
+        <div class="modal-actions">
+          <button id="btn-guard-cancel" class="btn-secondary">Cancel (Esc)</button>
+          <button id="btn-guard-proceed" class="btn-danger">Execute Anyway</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Tabbed Settings Modal (Appearance + AI + Security) -->
+  <div id="modal-settings" class="modal hidden">
+    <div class="modal-card modal-wide">
+      <div class="modal-header">
+        <span>AegisTerm Preferences</span>
+        <button class="icon-btn close-modal">✕</button>
+      </div>
+      <div class="settings-tabs">
+        <button class="stab active" data-stab="appearance">🎨 Appearance</button>
+        <button class="stab" data-stab="ai">🤖 AI & MCP</button>
+        <button class="stab" data-stab="security">🛡 Security & Dotfiles</button>
+      </div>
+      <div class="modal-body">
+        <!-- Appearance Tab -->
+        <div class="stab-panel" id="panel-appearance">
+          <div id="theme-grid" class="theme-grid"></div>
+          <div class="form-two-col">
+            <label>
+              <span>Font Family (Ligature-ready)</span>
+              <select id="cfg-font-family">
+                <option value="'JetBrains Mono', 'SF Mono', Menlo, monospace">JetBrains Mono / SF Mono</option>
+                <option value="'Fira Code', 'SF Mono', Menlo, monospace">Fira Code / SF Mono</option>
+                <option value="'Cascadia Code', 'SF Mono', Menlo, monospace">Cascadia Code</option>
+                <option value="'SF Mono', Menlo, Monaco, monospace">Apple SF Mono</option>
+              </select>
+            </label>
+            <label>
+              <span>Font Size (<span id="lbl-font-size">13</span>px)</span>
+              <input id="cfg-font-size" type="range" min="10" max="22" step="1" />
+            </label>
+            <label>
+              <span>Glass Opacity (<span id="lbl-opacity">92</span>%)</span>
+              <input id="cfg-opacity" type="range" min="65" max="100" step="1" />
+            </label>
+            <label>
+              <span>Line Height (<span id="lbl-line-height">1.25</span>)</span>
+              <input id="cfg-line-height" type="range" min="1.0" max="1.6" step="0.05" />
+            </label>
+            <label>
+              <span>Cursor Style</span>
+              <select id="cfg-cursor-style">
+                <option value="bar">Bar (Modern)</option>
+                <option value="block">Block (Classic)</option>
+                <option value="underline">Underline</option>
+              </select>
+            </label>
+            <label>
+              <span>Custom Accent Override</span>
+              <input id="cfg-custom-accent" type="text" placeholder="#58a6ff (blank = theme default)" />
+            </label>
+          </div>
+          <label class="checkbox-row">
+            <input id="cfg-cursor-blink" type="checkbox" />
+            <span>Blink Cursor</span>
+          </label>
+          <label class="checkbox-row">
+            <input id="cfg-copy-select" type="checkbox" />
+            <span>Copy text to clipboard automatically on selection</span>
+          </label>
+        </div>
+
+        <!-- AI & MCP Tab -->
+        <div class="stab-panel hidden" id="panel-ai">
+          <div class="form-grid">
+            <label>
+              <span>AI Provider</span>
+              <select id="cfg-provider">
+                <option value="ollama">Ollama (Local / Private)</option>
+                <option value="openai">OpenAI-Compatible (OpenAI / NanoGPT / OpenRouter)</option>
+                <option value="anthropic">Anthropic Claude</option>
+              </select>
+            </label>
+            <label>
+              <span>Ollama URL</span>
+              <input id="cfg-ollama-url" type="text" />
+            </label>
+            <label>
+              <span>Ollama Model</span>
+              <input id="cfg-ollama-model" type="text" list="ollama-models-list" />
+              <datalist id="ollama-models-list"></datalist>
+            </label>
+            <label>
+              <span>OpenAI-Compatible Base URL</span>
+              <input id="cfg-openai-url" type="text" />
+            </label>
+            <label>
+              <span>Cloud Model Name</span>
+              <input id="cfg-cloud-model" type="text" />
+            </label>
+            <label>
+              <span>API Key (stored locally chmod 600, excluded from exports)</span>
+              <input id="cfg-api-key" type="password" placeholder="Leave blank for local Ollama" />
+            </label>
+            <label class="checkbox-row">
+              <input id="cfg-mcp" type="checkbox" />
+              <span>Enable Local MCP Agent Bridge (127.0.0.1:43117, allowlist-only)</span>
+            </label>
+            <label><span>MCP Allowlist Regexes (one per line)</span><textarea id="cfg-mcp-allowlist" rows="4"></textarea></label>
+            <div id="mcp-token-box" class="code-block hidden"></div>
+          </div>
+        </div>
+
+        <!-- Security & Dotfiles Tab -->
+        <div class="stab-panel hidden" id="panel-security">
+          <div class="form-grid">
+            <label class="checkbox-row">
+              <input id="cfg-airgap" type="checkbox" />
+              <span>Air-Gap Mode (hard-block all non-localhost AI requests)</span>
+            </label>
+            <label class="checkbox-row">
+              <input id="cfg-guard" type="checkbox" />
+              <span>Pre-Execution Command & Paste-Jacking Guard</span>
+            </label>
+            <label class="checkbox-row">
+              <input id="cfg-scanner" type="checkbox" />
+              <span>Real-Time Output Secret Scanner</span>
+            </label>
+            <label>
+              <span>Custom Command Guard Regexes (one per line)</span>
+              <textarea id="cfg-custom-guard" rows="3" placeholder="e.g. terraform\s+destroy"></textarea>
+            </label>
+            <label>
+              <span>Global Quick-Drop Hotkey (macOS)</span>
+              <input id="cfg-hotkey" type="text" placeholder="Option+Space" />
+            </label>
+            <div class="dotfiles-row">
+              <button id="btn-export-cfg" class="btn-secondary">Export Dotfiles JSON</button>
+              <button id="btn-import-cfg" class="btn-secondary">Import Dotfiles JSON</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="modal-actions">
+          <button id="btn-save-settings" class="btn-primary">Save & Apply</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Official xterm.js UMD bundles (preserves strict Electron sandbox: true) -->
+  <script src="../../node_modules/@xterm/xterm/lib/xterm.js"></script>
+  <script src="../../node_modules/@xterm/addon-fit/lib/addon-fit.js"></script>
+  <script src="../../node_modules/@xterm/addon-web-links/lib/addon-web-links.js"></script>
+  <script src="../../node_modules/@xterm/addon-search/lib/addon-search.js"></script>
+  <script src="../../node_modules/@xterm/addon-webgl/lib/addon-webgl.js"></script>
+  <script src="themes.js"></script>
+  <script src="app.js"></script>
+  <div id="toast" class="toast"></div>
+</body>
+</html>
